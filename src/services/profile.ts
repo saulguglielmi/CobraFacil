@@ -1,5 +1,6 @@
 export type Profile = {
   id: string;
+  es_demo: boolean;
   nombre: string;
   giro: string | null;
   clabe: string | null;

@@ -1,0 +1,6 @@
+# El handler valida el token con Supabase Auth antes de acceder a datos.
+[functions.crear-cobro]
+verify_jwt = false
+
+[functions.retorno-pey]
+verify_jwt = false

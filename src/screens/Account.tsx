@@ -89,7 +89,7 @@ export function Login({client}: {client: SupabaseClient}) {
   </Page>;
 }
 
-const columns = 'id,nombre,giro,clabe';
+const columns = 'id,nombre,giro,clabe,es_demo';
 
 export function Account({client, userId}: {client: SupabaseClient; userId: string}) {
   const [profiles, setProfiles] = useState<Profile[]>([]);
@@ -130,7 +130,7 @@ export function Account({client, userId}: {client: SupabaseClient; userId: strin
     }
   }
 
-  if (screen === 'charge' && current) return <QuickCharge onProfile={() => setScreen('edit')} />;
+  if (screen === 'charge' && current) return <QuickCharge key={current.id} shop={current} onProfile={() => setScreen('edit')} />;
   return <Page title={screen === 'choose' ? 'Elige tu negocio' : 'Mi negocio'}>
     {screen === 'loading' && <Text style={s.label}>Cargando perfil…</Text>}
     {screen === 'failed' && <>
@@ -140,7 +140,11 @@ export function Account({client, userId}: {client: SupabaseClient; userId: strin
     {screen === 'choose' && profiles.map(profile =>
       <Action key={profile.id} title={profile.nombre} disabled={busy}
         onPress={() => { setCurrent(profile); setScreen('charge'); }} />)}
-    {screen === 'edit' && <ProfileForm client={client} userId={userId} profile={current}
+    {screen === 'edit' && current?.es_demo && <>
+      <Text style={s.notice}>CobraFácil Demo · Cuenta de prueba de Pey. Los pagos son reales y no se devuelven.</Text>
+      <Action title="Volver a la demo" onPress={() => setScreen('charge')} />
+    </>}
+    {screen === 'edit' && !current?.es_demo && <ProfileForm client={client} userId={userId} profile={current}
       busy={busy} setBusy={setBusy} onDone={profile => {
         setCurrent(profile);
         setProfiles(list => list.map(item => item.id === profile.id ? profile : item));
@@ -193,7 +197,7 @@ function ProfileForm({client, userId, profile, busy, setBusy, onDone}: FormProps
       value={clabe} onChangeText={setClabe} editable={!busy} autoComplete="off" />
     <Action secondary title={visible ? 'Ocultar CLABE' : 'Mostrar CLABE'} onPress={() => setVisible(!visible)} />
     <Text style={s.notice}>{clabe ? 'Guardar la CLABE no activa los cobros con Pey.' :
-      'Configuración bancaria pendiente. Puedes guardar el negocio y agregar los 18 dígitos después.'} Los cobros siguen en modo de prueba.</Text>
+      'Configuración bancaria pendiente. Puedes guardar el negocio y agregar los 18 dígitos después.'} La cuenta receptora debe estar configurada en Pey.</Text>
     <Notice message={message} />
     <Action title={busy ? 'Espera…' : 'Guardar negocio'} disabled={busy} onPress={save} />
     {profile && <Action secondary title="Volver sin guardar" disabled={busy} onPress={() => onDone(profile)} />}

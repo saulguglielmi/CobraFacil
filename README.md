@@ -1,6 +1,6 @@
 # CobraFácil
 
-Prototipo móvil de cobros para micronegocios en México. El Paso 1 prepara Expo con TypeScript, los colores y el esquema de Supabase. La pantalla inicial permite probar el cobro rápido en MXN. Ingresa hasta nueve dígitos enteros y dos decimales, añade un concepto opcional y selecciona QR CoDi, enlace o efectivo. Pulsa **Revisar cobro** para editarlo o comenzar uno nuevo. La vista es local y no genera solicitudes, registra pagos ni guarda datos al cerrar la app.
+Prototipo móvil de cobros para micronegocios en México. El Paso 1 prepara Expo con TypeScript, los colores y el esquema de Supabase. La pantalla inicial permite probar el cobro rápido en MXN. Ingresa hasta nueve dígitos enteros y dos decimales, añade un concepto opcional y selecciona QR CoDi, enlace o efectivo. Pulsa **Revisar cobro** para editarlo o comenzar uno nuevo. Sin Supabase se abre una demostración local. Con Supabase y Pey configurados, el botón de generación crea una solicitud real. El efectivo sigue en modo de prueba.
 
 ## Instalación
 
@@ -31,7 +31,7 @@ Sin las dos variables de Supabase, la app abre directamente la demostración de 
 
 ## Base de datos
 
-En un proyecto Supabase de prueba vacío con Auth y la publicación supabase_realtime, ejecutar una sola vez el contenido de [001_initial_schema.sql](supabase/migrations/001_initial_schema.sql) en el editor SQL. Después aplica [002_perfil_comercio.sql](supabase/migrations/002_perfil_comercio.sql) una sola vez. Si ya aplicaste la primera, ejecuta solo la segunda. Expo no ejecuta las migraciones. Para comprobar el aislamiento ejecuta [profile-rls.sql](tests/profile-rls.sql) como administrador en la base de pruebas. El script revierte sus datos al finalizar.
+En un proyecto Supabase de prueba vacío con Auth y la publicación supabase_realtime, ejecutar una sola vez el contenido de [001_initial_schema.sql](supabase/migrations/001_initial_schema.sql) en el editor SQL. Después aplica [002_perfil_comercio.sql](supabase/migrations/002_perfil_comercio.sql) una sola vez. Si ya aplicaste la primera, ejecuta la segunda sin repetir la primera. Expo no ejecuta las migraciones. Para comprobar el aislamiento ejecuta [profile-rls.sql](tests/profile-rls.sql) como administrador en la base de pruebas. El script revierte sus datos al finalizar.
 
 Los importes están en centavos de MXN. Cada cuenta identifica el comercio y si es demo. Las partes y solicitudes pertenecen a una cuenta. Los pagos digitales referencian una solicitud y una transacción única. El efectivo se registra por separado. RLS limita la lectura al propietario. El usuario autenticado puede crear y editar el nombre, giro y CLABE de su propio negocio. Las escrituras de cuentas, partes, solicitudes y pagos siguen reservadas al servidor.
 
@@ -42,3 +42,32 @@ Realtime publica cuentas, solicitudes y pagos. Generar un QR no acredita fondos.
 - [Contexto comercial](docs/CobraFacil.md)
 - [Stack tecnológico](docs/stack-tecnologico.md)
 - [Paleta Morado Vegetta](src/theme/colors.ts)
+
+## Paso 4 · Solicitudes de cobro
+
+Aplica [003_solicitud_pey.sql](supabase/migrations/003_solicitud_pey.sql) después de 002. En un proyecto vinculado puedes aplicar las migraciones pendientes con `supabase db push` y publicar la función con `supabase functions deploy crear-cobro --use-api`. La función valida el JWT con Auth y consulta el comercio con RLS antes de reservar una cuenta y una solicitud. Cada intento usa un UUID único.
+
+Configura el secreto **PEY_COMERCIOS** en Supabase Edge Functions. Su valor es un objeto JSON indexado por el UUID de cada comercio. Ejemplo con marcadores ficticios:
+
+```json
+{
+  "UUID_DEL_COMERCIO": {
+    "clabe": "CLABE_VERIFICADA_DE_18_DIGITOS",
+    "apiKey": "CLAVE_PEY_DE_ESTE_COMERCIO",
+    "successUrl": "https://example.org/retorno",
+    "backUrl": "https://example.org/cancelacion"
+  }
+}
+```
+
+Usa una clave de Pey habilitada para CoDi cuya cuenta receptora predeterminada corresponda al comercio. Comprueba la titularidad y la CLABE antes de habilitarla. El perfil de la app por sí solo no registra una cuenta bancaria en Pey. Si cambia la CLABE, la función bloquea la generación hasta que se verifique y actualice el secreto. Publica también las páginas públicas con `supabase functions deploy retorno-pey --use-api`. Si omites successUrl y backUrl del JSON se usan las rutas /functions/v1/retorno-pey/regreso y /functions/v1/retorno-pey/cancelacion del proyecto. Ambas son informativas y nunca modifican el estado del pago. Elimina del ejemplo las URL ficticias antes de guardar la configuración. Nunca guardes ese objeto en Git ni en Expo.
+
+Con sesión iniciada, introduce el importe y un concepto de hasta 40 caracteres. Selecciona QR CoDi o Enlace, revisa y confirma. La función envía pesos a [Pey](https://docs.pey.mx/openapi.json) y guarda la referencia. Ante un resultado incierto, revisa Pey antes de repetir la operación. Ni el QR ni el retorno del enlace confirman un pago. La conciliación corresponde al Paso 5.
+
+Ejecuta `deno test tests/pey.test.ts` para probar el contrato sin enviar solicitudes reales y [tests/pey-rls.sql](tests/pey-rls.sql) como administrador en la base de prueba para validar permisos, atomicidad y duplicados.
+
+### Comercio de demostración
+
+Aplica la migración 004 antes de desplegar esta versión. Un administrador puede habilitar un solo comercio de demostración por propietario. El servidor identifica el perfil por `comercios.es_demo`, usa exclusivamente el secreto `PEY_DEMO_` seguido del UUID del comercio sin guiones y marca sus cuentas como demo. Este secreto contiene solo la API key vinculada al destino oficial. No se usa la clave del negocio real como alternativa.
+
+Elige **CobraFácil Demo** al iniciar sesión o desde **Mi negocio → Cambiar de negocio**. Cada solicitud de prueba está limitada a $0.01 MXN. [Pey indica que los pagos son reales y no se devuelven](https://docs.pey.mx/docs/tutorials/getting-started/create-an-api-key/). No uses la demo para ventas. Ejecuta `tests/demo.sql` en un entorno de pruebas para comprobar el límite y los permisos del perfil.

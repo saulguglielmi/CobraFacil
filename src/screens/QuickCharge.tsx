@@ -4,20 +4,23 @@ import {
   ScrollView, StatusBar, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { addPesos, displayAmount, enterKey, toCents } from '../services/amount';
+import PaymentRequest from '../components/PaymentRequest';
+import type { Profile } from '../services/profile';
 import { colors } from '../theme/colors';
 
 const methods = ['QR CoDi', 'Enlace', 'Efectivo'] as const;
 const rows = [['1','2','3'], ['4','5','6'], ['7','8','9'], ['.','0','Borrar']];
 
-export default function QuickCharge({ onProfile }: { onProfile?: () => void }) {
-  const [input, setInput] = useState('');
+export default function QuickCharge({ onProfile, shop }: { onProfile?: () => void; shop?: Profile }) {
+  const demo = shop?.es_demo;
+  const [input, setInput] = useState(demo ? '0.01' : '');
   const [concept, setConcept] = useState('');
   const [method, setMethod] = useState<typeof methods[number]>(methods[0]);
   const [review, setReview] = useState(false);
   const empty = toCents(input) === 0;
 
   function reset() {
-    setInput('');
+    setInput(demo ? '0.01' : '');
     setConcept('');
     setMethod(methods[0]);
     setReview(false);
@@ -30,13 +33,14 @@ export default function QuickCharge({ onProfile }: { onProfile?: () => void }) {
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
           <View style={s.row}>
             <Text style={[s.brand, s.flex]}>CobraFácil</Text>
-            <Text style={s.badge}>Modo de prueba</Text>
+            <Text style={s.badge}>{demo ? 'Demo Pey' : shop ? 'MXN' : 'Modo de prueba'}</Text>
           </View>
           {onProfile && (
             <Pressable accessibilityRole="button" style={s.button} onPress={onProfile}>
-              <Text style={s.label}>Mi negocio</Text>
+              <Text style={s.label}>Mi negocio · {shop?.nombre}</Text>
             </Pressable>
           )}
+          {demo && <Text style={s.notice}>Prueba de $0.01 MXN. El dinero va a la cuenta de prueba de Pey y no se devuelve. No uses esta cuenta para ventas.</Text>}
           <View style={s.panel}>
             <Text style={s.caption}>{review ? 'Revisa tu cobro' : 'Importe a cobrar'} · MXN</Text>
             <Text accessibilityLiveRegion="polite" adjustsFontSizeToFit numberOfLines={1}
@@ -46,10 +50,13 @@ export default function QuickCharge({ onProfile }: { onProfile?: () => void }) {
             ) : (
               <TextInput accessibilityLabel="Concepto opcional" placeholder="Concepto (opcional)"
                 placeholderTextColor={colors.primary} value={concept} onChangeText={setConcept}
-                maxLength={100} returnKeyType="done" style={s.field} />
+                maxLength={40} returnKeyType="done" style={s.field} />
             )}
           </View>
-          {review ? (
+          {review && shop && method !== 'Efectivo' ? (
+            <PaymentRequest comercio={shop.id} centavos={toCents(input)} concepto={concept.trim()}
+              tipo={method === 'QR CoDi' ? 'qr' : 'enlace'} onEdit={() => setReview(false)} onReset={reset} />
+          ) : review ? (
             <>
               <Text style={s.notice}>Esta vista es de prueba. No se ha enviado ninguna solicitud ni registrado ningún pago.</Text>
               <Pressable accessibilityRole="button" style={s.primary} onPress={() => setReview(false)}>
@@ -61,32 +68,34 @@ export default function QuickCharge({ onProfile }: { onProfile?: () => void }) {
             </>
           ) : (
             <>
-              <View style={[s.row, { flexWrap: 'wrap' }]}>
-                {[20, 50, 100, 200].map(pesos => (
-                  <Pressable key={pesos} accessibilityRole="button"
-                    accessibilityLabel={`Sumar ${pesos} pesos`}
-                    disabled={addPesos(input, pesos) === input}
-                    style={({pressed}) => [s.button, s.quick, addPesos(input, pesos) === input && s.disabled, pressed && s.pressed]}
-                    onPress={() => { Keyboard.dismiss(); setInput(value => addPesos(value, pesos)); }}>
-                    <Text style={s.label}>+${pesos}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              {rows.map(row => (
-                <View key={row[0]} style={s.row}>
-                  {row.map(key => (
-                    <Pressable key={key} accessibilityRole="button"
-                      accessibilityLabel={key === '.' ? 'Punto decimal' : key}
-                      style={({pressed}) => [s.button, s.flex, pressed && s.pressed]}
-                      onPress={() => { Keyboard.dismiss(); setInput(value => enterKey(value, key)); }}>
-                      <Text style={key === 'Borrar' ? s.label : s.digit}>{key}</Text>
+              {!demo && <>
+                <View style={[s.row, { flexWrap: 'wrap' }]}>
+                  {[20, 50, 100, 200].map(pesos => (
+                    <Pressable key={pesos} accessibilityRole="button"
+                      accessibilityLabel={`Sumar ${pesos} pesos`}
+                      disabled={addPesos(input, pesos) === input}
+                      style={({pressed}) => [s.button, s.quick, addPesos(input, pesos) === input && s.disabled, pressed && s.pressed]}
+                      onPress={() => { Keyboard.dismiss(); setInput(value => addPesos(value, pesos)); }}>
+                      <Text style={s.label}>+${pesos}</Text>
                     </Pressable>
                   ))}
                 </View>
-              ))}
+                {rows.map(row => (
+                  <View key={row[0]} style={s.row}>
+                    {row.map(key => (
+                      <Pressable key={key} accessibilityRole="button"
+                        accessibilityLabel={key === '.' ? 'Punto decimal' : key}
+                        style={({pressed}) => [s.button, s.flex, pressed && s.pressed]}
+                        onPress={() => { Keyboard.dismiss(); setInput(value => enterKey(value, key)); }}>
+                        <Text style={key === 'Borrar' ? s.label : s.digit}>{key}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ))}
+              </>}
               <Text style={s.heading}>¿Cómo quieres cobrar?</Text>
               <View style={s.row}>
-                {methods.map(item => (
+                {methods.filter(item => !demo || item !== 'Efectivo').map(item => (
                   <Pressable key={item} accessibilityRole="radio" accessibilityState={{checked: method === item}}
                     style={[s.button, s.flex, method === item && s.selected]}
                     onPress={() => { Keyboard.dismiss(); setMethod(item); }}>
