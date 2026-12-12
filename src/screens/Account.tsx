@@ -6,6 +6,8 @@ import {
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { validateProfile, type Profile } from '../services/profile';
 import { colors } from '../theme/colors';
+import { ConfirmedPayments, usePaymentAlerts } from '../services/paymentAlerts';
+import { PaymentConfirmation } from '../components/PaymentConfirmation';
 import QuickCharge from './QuickCharge';
 
 function Page({ title, children }: { title: string; children: ReactNode }) {
@@ -92,6 +94,16 @@ export function Login({client}: {client: SupabaseClient}) {
 const columns = 'id,nombre,giro,clabe,es_demo';
 
 export function Account({client, userId}: {client: SupabaseClient; userId: string}) {
+  const {confirmed, receipt, dismiss} = usePaymentAlerts(client, userId);
+  return (
+    <ConfirmedPayments.Provider value={confirmed}>
+      <BusinessScreens client={client} userId={userId} />
+      {receipt && dismiss && <PaymentConfirmation receipt={receipt} dismiss={dismiss} />}
+    </ConfirmedPayments.Provider>
+  );
+}
+
+function BusinessScreens({client, userId}: {client: SupabaseClient; userId: string}) {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [current, setCurrent] = useState<Profile>();
   const [screen, setScreen] = useState<'loading' | 'failed' | 'choose' | 'edit' | 'charge'>('loading');
@@ -130,7 +142,9 @@ export function Account({client, userId}: {client: SupabaseClient; userId: strin
     }
   }
 
-  if (screen === 'charge' && current) return <QuickCharge key={current.id} shop={current} onProfile={() => setScreen('edit')} />;
+  if (screen === 'charge' && current) return (
+    <QuickCharge key={current.id} shop={current} onProfile={() => setScreen('edit')} />
+  );
   return <Page title={screen === 'choose' ? 'Elige tu negocio' : 'Mi negocio'}>
     {screen === 'loading' && <Text style={s.label}>Cargando perfil…</Text>}
     {screen === 'failed' && <>

@@ -71,3 +71,17 @@ Ejecuta `deno test tests/pey.test.ts` para probar el contrato sin enviar solicit
 Aplica la migración 004 antes de desplegar esta versión. Un administrador puede habilitar un solo comercio de demostración por propietario. El servidor identifica el perfil por `comercios.es_demo`, usa exclusivamente el secreto `PEY_DEMO_` seguido del UUID del comercio sin guiones y marca sus cuentas como demo. Este secreto contiene solo la API key vinculada al destino oficial. No se usa la clave del negocio real como alternativa.
 
 Elige **CobraFácil Demo** al iniciar sesión o desde **Mi negocio → Cambiar de negocio**. Cada solicitud de prueba está limitada a $0.01 MXN. [Pey indica que los pagos son reales y no se devuelven](https://docs.pey.mx/docs/tutorials/getting-started/create-an-api-key/). No uses la demo para ventas. Ejecuta `tests/demo.sql` en un entorno de pruebas para comprobar el límite y los permisos del perfil.
+
+## Paso 5 · Confirmación de pagos
+
+Aplica [005_webhook_pey.sql](supabase/migrations/005_webhook_pey.sql) y ejecuta `supabase functions deploy pey-webhook --use-api`. La función recibe peticiones sin JWT de Supabase y exige la firma de Standard Webhooks sobre el cuerpo original.
+
+1. En [Desarrollador de Pey](https://portal.pey.mx/developers), abre el engrane de la API key del comercio. [Pey admite un solo webhook por clave](https://docs.pey.mx/docs/tutorials/getting-started/set-up-webhooks/). Comprueba si ya existe uno antes de cambiarlo.
+2. Usa `https://<proyecto>.supabase.co/functions/v1/pey-webhook/<uuid-del-comercio>` con el UUID completo y los guiones. Registra cada negocio por separado.
+3. En los secretos de Supabase Edge Functions guarda el secreto de firma entregado por Pey bajo el nombre `PEY_WEBHOOK_` seguido del UUID de ese comercio en minúsculas sin guiones. No uses la API key como secreto de firma ni lo incluyas en la app.
+4. Abre la app con sesión iniciada. El receptor admite [pagos QR CoDi](https://docs.pey.mx/docs/webhooks/codi/qr/) y [enlaces pagados](https://docs.pey.mx/docs/webhooks/payment-link/status-update/) con una transacción CoDi y saldo restante cero. El Paso 5 solo liquida el importe completo de una cuenta individual.
+5. Realtime comunica las inserciones en pagos. La app consulta el registro con RLS y muestra «¡Pago Recibido!» con el nombre del comercio y el importe. Al abrir la app, volver al primer plano o recuperar la conexión, se revisan hasta los 32 pagos más recientes de las últimas 24 horas. La confirmación permanece hasta que se cierre. SecureStore conserva en el dispositivo los últimos 32 identificadores leídos por usuario. No hay notificaciones del sistema con la app cerrada.
+
+La tabla privada `eventos_pey` permite revisar importes distintos o pagos adicionales sin duplicar créditos. La función devuelve 503 si no hay secreto o todavía no existe la referencia, 401 ante firmas inválidas y 422 para transacciones no admitidas. Un enlace de regreso nunca confirma el pago.
+
+Ejecuta `deno test --node-modules-dir=none tests/pey.test.ts tests/webhook.test.ts` y [tests/webhook.sql](tests/webhook.sql) en la base de pruebas. La prueba SQL se revierte al terminar.

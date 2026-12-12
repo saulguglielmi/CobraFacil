@@ -1,0 +1,26 @@
+{
+  "version": "5",
+  "specifiers": {
+    "npm:standardwebhooks@1.4.2": "1.4.2"
+  },
+  "npm": {
+    "standardwebhooks@1.4.2": {
+      "integrity": "sha512-o+vfJtMhDfyEYh9d8qdPcr4OWN7uhru7CARM+sGaGtvc4c8+Sc/tCCFIsixuZK+lGFexM1TRXY4rAKUe7QUHbA=="
+    }
+  },
+  "workspace": {
+    "packageJson": {
+      "dependencies": [
+        "npm:@supabase/supabase-js@^2.120.0",
+        "npm:@types/react@~19.1.10",
+        "npm:expo-crypto@~15.0.9",
+        "npm:expo-secure-store@~15.0.8",
+        "npm:expo@54.0",
+        "npm:react-native-url-polyfill@2",
+        "npm:react-native@0.81.5",
+        "npm:react@19.1.0",
+        "npm:typescript@~5.9.3"
+      ]
+    }
+  }
+}

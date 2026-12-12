@@ -4,3 +4,7 @@ verify_jwt = false
 
 [functions.retorno-pey]
 verify_jwt = false
+
+# Pey firma el cuerpo con Standard Webhooks.
+[functions.pey-webhook]
+verify_jwt = false

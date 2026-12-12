@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { Image, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { supabase } from '../services/supabase';
+import { ConfirmedPayments } from '../services/paymentAlerts';
 import { colors } from '../theme/colors';
 
 type Props = {
@@ -11,6 +12,7 @@ type Props = {
 
 export default function PaymentRequest({ comercio, centavos, concepto, tipo, onEdit, onReset }: Props) {
   const attempt = useRef<string | null>(null);
+  const confirmed = useContext(ConfirmedPayments);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ imagen?: string; enlace?: string }>();
   const [message, setMessage] = useState('');
@@ -45,6 +47,15 @@ export default function PaymentRequest({ comercio, centavos, concepto, tipo, onE
       setBusy(false);
     }
   }
+
+  if (attempt.current && confirmed.has(attempt.current)) return (
+    <View style={s.container}>
+      <Text accessibilityRole="alert" style={s.text}>¡Pago Recibido! · CoDi confirmado</Text>
+      <Pressable accessibilityRole="button" style={s.button} onPress={onReset}>
+        <Text style={s.action}>Nuevo cobro</Text>
+      </Pressable>
+    </View>
+  );
 
   return <View style={s.container}>
     {result?.imagen && <Image accessibilityLabel="QR CoDi para escanear con la app bancaria"
