@@ -4,5 +4,4 @@ export const colors = {
   accent: '#E040FB',
   text: '#120024',
   background: '#F3E8FF',
-  surface: '#FFFFFF',
 } as const;

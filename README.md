@@ -1,6 +1,6 @@
 # CobraFácil
 
-Prototipo móvil de cobros para micronegocios en México. El Paso 1 prepara Expo con TypeScript, los colores y el esquema de Supabase. Al arrancar se espera un fondo lavanda vacío.
+Prototipo móvil de cobros para micronegocios en México. El Paso 1 prepara Expo con TypeScript, los colores y el esquema de Supabase. La pantalla inicial permite probar el cobro rápido en MXN. Ingresa hasta nueve dígitos enteros y dos decimales, añade un concepto opcional y selecciona QR CoDi, enlace o efectivo. Pulsa **Revisar cobro** para editarlo o comenzar uno nuevo. La vista es local y no genera solicitudes, registra pagos ni guarda datos al cerrar la app.
 
 ## Instalación
 
@@ -10,6 +10,7 @@ Usa Node.js 22.14 y npm en la carpeta del proyecto. En PowerShell ejecuta lo sig
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 npm.cmd install
 npm.cmd run typecheck
+node --experimental-strip-types --test tests/amount.test.mjs
 npx.cmd expo install --check
 npm.cmd start
 ```
