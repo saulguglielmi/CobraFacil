@@ -9,7 +9,7 @@ import { colors } from '../theme/colors';
 const methods = ['QR CoDi', 'Enlace', 'Efectivo'] as const;
 const rows = [['1','2','3'], ['4','5','6'], ['7','8','9'], ['.','0','Borrar']];
 
-export default function QuickCharge() {
+export default function QuickCharge({ onProfile }: { onProfile?: () => void }) {
   const [input, setInput] = useState('');
   const [concept, setConcept] = useState('');
   const [method, setMethod] = useState<typeof methods[number]>(methods[0]);
@@ -32,6 +32,11 @@ export default function QuickCharge() {
             <Text style={[s.brand, s.flex]}>CobraFácil</Text>
             <Text style={s.badge}>Modo de prueba</Text>
           </View>
+          {onProfile && (
+            <Pressable accessibilityRole="button" style={s.button} onPress={onProfile}>
+              <Text style={s.label}>Mi negocio</Text>
+            </Pressable>
+          )}
           <View style={s.panel}>
             <Text style={s.caption}>{review ? 'Revisa tu cobro' : 'Importe a cobrar'} · MXN</Text>
             <Text accessibilityLiveRegion="polite" adjustsFontSizeToFit numberOfLines={1}
