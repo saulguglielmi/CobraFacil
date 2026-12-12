@@ -5,16 +5,18 @@ import { supabase } from '../services/supabase';
 import { ConfirmedPayments } from '../services/paymentAlerts';
 import { colors } from '../theme/colors';
 
+export type Delivery = { imagen?: string; enlace?: string };
 type Props = {
+  parte?: string; existing?: {id: string; entrega: Delivery};
   comercio: string; centavos: number; concepto: string; tipo: 'qr' | 'enlace';
   onEdit: () => void; onReset: () => void;
 };
 
-export default function PaymentRequest({ comercio, centavos, concepto, tipo, onEdit, onReset }: Props) {
-  const attempt = useRef<string | null>(null);
+export default function PaymentRequest({ parte, existing, comercio, centavos, concepto, tipo, onEdit, onReset }: Props) {
+  const attempt = useRef<string | null>(existing?.id ?? null);
   const confirmed = useContext(ConfirmedPayments);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ imagen?: string; enlace?: string }>();
+  const [result, setResult] = useState<Delivery | undefined>(existing?.entrega);
   const [message, setMessage] = useState('');
   const [uncertain, setUncertain] = useState(false);
 
@@ -25,7 +27,7 @@ export default function PaymentRequest({ comercio, centavos, concepto, tipo, onE
     try {
       attempt.current ??= randomUUID();
       const {data, error} = await supabase.functions.invoke('crear-cobro', {
-        body: { intento: attempt.current, comercio, centavos, concepto, tipo },
+        body: { parte, intento: attempt.current, comercio, centavos, concepto, tipo },
       });
       if (error) {
         const code = (await error.context?.json?.())?.error;
@@ -35,6 +37,7 @@ export default function PaymentRequest({ comercio, centavos, concepto, tipo, onE
         }
         if (code === 'pendiente') return setMessage('Falta activar Pey para este negocio. Revisa la CLABE y la configuración de la cuenta receptora.');
         if (code === 'sesion' || code === 'comercio') return setMessage('Revisa tu sesión y el negocio seleccionado.');
+        if (code === 'parte') return setMessage('Esta parte ya no está disponible. Vuelve a la cuenta para ver su estado.');
         if (code === 'datos') return setMessage('Revisa el importe y el concepto.');
         throw error;
       }
@@ -52,7 +55,7 @@ export default function PaymentRequest({ comercio, centavos, concepto, tipo, onE
     <View style={s.container}>
       <Text accessibilityRole="alert" style={s.text}>¡Pago Recibido! · CoDi confirmado</Text>
       <Pressable accessibilityRole="button" style={s.button} onPress={onReset}>
-        <Text style={s.action}>Nuevo cobro</Text>
+        <Text style={s.action}>{parte ? 'Volver a la cuenta' : 'Nuevo cobro'}</Text>
       </Pressable>
     </View>
   );
@@ -75,11 +78,11 @@ export default function PaymentRequest({ comercio, centavos, concepto, tipo, onE
           <Text style={s.action}>{busy ? 'Generando…' : tipo === 'qr' ? 'Generar QR CoDi' : 'Crear enlace de pago'}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" style={s.alt} disabled={busy} onPress={onEdit}>
-          <Text style={s.text}>Editar cobro</Text>
+          <Text style={s.text}>{parte ? 'Volver a la cuenta' : 'Editar cobro'}</Text>
         </Pressable>
       </>}
-    {!busy && <Pressable accessibilityRole="button" style={s.alt} onPress={onReset}>
-      <Text style={s.text}>Nuevo cobro</Text>
+    {!busy && (!parte || result || uncertain) && <Pressable accessibilityRole="button" style={s.alt} onPress={onReset}>
+      <Text style={s.text}>{parte ? 'Volver a la cuenta' : 'Nuevo cobro'}</Text>
     </Pressable>}
   </View>;
 }

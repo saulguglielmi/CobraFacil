@@ -32,6 +32,7 @@ async function run(tipo: string, scenario = "") {
     body: JSON.stringify({
       comercio,
       intento,
+      parte: scenario.startsWith("split") ? comercio : undefined,
       centavos: scenario === "zero"
         ? 0
         : demo && scenario !== "demo-limit"
@@ -64,6 +65,11 @@ async function run(tipo: string, scenario = "") {
         }],
       );
     }
+    if (path.endsWith("reservar_parte_pey")) {
+      return Response.json({}, {
+        status: scenario === "split-duplicate" ? 409 : 200,
+      });
+    }
     if (path.endsWith("reservar_solicitud_pey")) {
       return Response.json({}, {
         status: scenario === "duplicate" ? 409 : 200,
@@ -73,7 +79,7 @@ async function run(tipo: string, scenario = "") {
       return Response.json([{ id: intento, cuenta_id: comercio }]);
     }
     if (path === "/rest/v1/cuentas") return Response.json([{ id: comercio }]);
-    if (scenario === "disabled") {
+    if (scenario === "disabled" || scenario === "split-disabled") {
       return Response.json({
         error: {
           type: "INVALID_STATE",
@@ -164,3 +170,25 @@ for (const scenario of ["demo-limit", "demo-missing"]) {
     }
   });
 }
+
+for (const type of ["qr", "enlace"]) {
+  Deno.test(
+    "Conserva " + type + " de una parte al retomar la cuenta",
+    async () => {
+      const { calls, bodies, status, data } = await run(type, "split");
+      if (
+        status !== 200 || !calls[2].endsWith("reservar_parte_pey") ||
+        bodies[2].parte !== comercio ||
+        JSON.stringify(bodies[4].entrega) !== JSON.stringify(data)
+      ) throw Error();
+    },
+  );
+}
+Deno.test("No emite una segunda solicitud para la misma parte", async () => {
+  const { status, calls } = await run("qr", "split-duplicate");
+  if (status !== 409 || calls.length !== 3) throw Error();
+});
+Deno.test("Un rechazo por CoDi inactivo no cancela toda la cuenta dividida", async () => {
+  const { calls, status } = await run("qr", "split-disabled");
+  if (status !== 409 || calls.includes("/rest/v1/cuentas")) throw Error();
+});

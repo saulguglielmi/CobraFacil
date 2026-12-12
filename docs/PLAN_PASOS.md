@@ -6,7 +6,7 @@ Este documento fija el orden de desarrollo para los siguientes turnos.
 2. **Paso 2 (Completado)** — Pantalla principal de cobro rápido con teclado numérico grande y botones rápidos `+$20`, `+$50`, `+$100` y `+$200`. Usar la paleta Morado Vegetta (`#7B1FA2`, `#3C096C`, `#E040FB`, `#120024`, `#F3E8FF`).
 3. **Paso 3 (Completado)** — Registro e inicio de sesión con Supabase Auth y pantalla de configuración del perfil del comercio (nombre del negocio, giro comercial y cuenta CLABE para Pey) vinculado a `comercios` con RLS.
 4. **Paso 4 (Completado)** — Edge Function para la API de Pey y pantalla de generación de QR CoDi y enlace de pago.
-5. **Paso 5 (Actual)** — Edge Function receptora del webhook de Pey y suscripción a Supabase Realtime con la alerta «¡Pago Recibido!».
-6. **Paso 6** — Lógica e interfaz de división de cuentas equitativa y personalizada.
+5. **Paso 5 (Completado)** — Edge Function receptora del webhook de Pey y suscripción a Supabase Realtime con la alerta «¡Pago Recibido!».
+6. **Paso 6 (Actual)** — Lógica e interfaz de división de cuentas equitativa y personalizada.
 7. **Paso 7** — Control de pagos parciales y mixtos (CoDi + efectivo) con transición de estados `pendiente` → `pago_parcial` → `liquidada`.
 8. **Paso 8** — Historial de ventas, corte del día y pruebas integrales finales.

@@ -36,9 +36,11 @@ export async function handle(req: Request, env: Env, send = fetch) {
     if (!auth.ok) return fail("sesion", 401);
     const { id: propietario } = await auth.json();
     const body = await req.json().catch(() => null);
-    const { intento, comercio, centavos, concepto, tipo } = body ?? {};
+    const { intento, comercio, centavos, concepto, tipo, parte } = body ?? {};
     if (
       typeof comercio !== "string" || typeof intento !== "string" ||
+      (parte !== undefined &&
+        (typeof parte !== "string" || !uuid.test(parte))) ||
       !uuid.test(comercio) || !uuid.test(intento) ||
       !Number.isSafeInteger(centavos) || centavos < 1 ||
       centavos > 99999999999 ||
@@ -55,7 +57,9 @@ export async function handle(req: Request, env: Env, send = fetch) {
     if (!shops.ok) return fail("consulta", 503);
     const [shop] = await shops.json();
     if (!shop) return fail("comercio", 403);
-    if (shop.es_demo && centavos !== 1) return fail("limite_demo", 400);
+    if (shop.es_demo && (parte || centavos !== 1)) {
+      return fail("limite_demo", 400);
+    }
     const config = shop.es_demo
       ? {
         clabe: "012180015826225713",
@@ -73,15 +77,21 @@ export async function handle(req: Request, env: Env, send = fetch) {
       return fail("pendiente", 409);
     }
     const detalle = concepto.trim() || "Cobro";
-    const reservation = await db("rpc/reservar_solicitud_pey", {
-      intento,
-      comercio,
-      propietario,
-      destino: shop.clabe,
-      centavos,
-      detalle,
-    });
+    const reservation = await db(
+      parte ? "rpc/reservar_parte_pey" : "rpc/reservar_solicitud_pey",
+      {
+        intento,
+        comercio,
+        propietario,
+        destino: shop.clabe,
+        centavos,
+        ...(parte ? { parte } : { detalle }),
+      },
+    );
     if (!reservation.ok) {
+      if (parte && [400, 409].includes(reservation.status)) {
+        return fail("parte", 409);
+      }
       return reservation.status === 409
         ? fail("revision", 409)
         : fail("reserva", 503);
@@ -125,6 +135,7 @@ export async function handle(req: Request, env: Env, send = fetch) {
         if (!rejected.ok) throw Error();
         const [row] = await rejected.json();
         if (!row?.cuenta_id) throw Error();
+        if (parte) return fail("codi_inactivo", 409);
         const closed = await db(
           "cuentas?id=eq." + row.cuenta_id + "&estado=eq.pendiente",
           { estado: "cancelada" },
@@ -143,9 +154,13 @@ export async function handle(req: Request, env: Env, send = fetch) {
         ? typeof data.qrImage !== "string" || !data.qrImage
         : !https(data.url))
     ) throw Error();
-    const saved = await db(requestPath, { referencia_pey: data.id }, "PATCH");
+    const entrega = qr ? { imagen: data.qrImage } : { enlace: data.url };
+    const saved = await db(requestPath, {
+      referencia_pey: data.id,
+      ...(parte ? { entrega } : {}),
+    }, "PATCH");
     if (!saved.ok || (await saved.json()).length !== 1) throw Error();
-    return Response.json(qr ? { imagen: data.qrImage } : { enlace: data.url }, {
+    return Response.json(entrega, {
       headers: { "Cache-Control": "no-store" },
     });
   } catch {

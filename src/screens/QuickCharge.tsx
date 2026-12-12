@@ -1,3 +1,4 @@
+import SplitBill from './SplitBill';
 import { useState } from 'react';
 import {
   Keyboard, KeyboardAvoidingView, Platform, Pressable, SafeAreaView,
@@ -12,6 +13,7 @@ const methods = ['QR CoDi', 'Enlace', 'Efectivo'] as const;
 const rows = [['1','2','3'], ['4','5','6'], ['7','8','9'], ['.','0','Borrar']];
 
 export default function QuickCharge({ onProfile, shop }: { onProfile?: () => void; shop?: Profile }) {
+  const [split, setSplit] = useState(false);
   const demo = shop?.es_demo;
   const [input, setInput] = useState(demo ? '0.01' : '');
   const [concept, setConcept] = useState('');
@@ -25,6 +27,9 @@ export default function QuickCharge({ onProfile, shop }: { onProfile?: () => voi
     setMethod(methods[0]);
     setReview(false);
   }
+
+  if (split) return <SplitBill shop={shop} initial={input} concept={concept}
+    onExit={saved => { if (saved) reset(); setSplit(false); }} />;
 
   return (
     <SafeAreaView style={s.page}>
@@ -107,6 +112,9 @@ export default function QuickCharge({ onProfile, shop }: { onProfile?: () => voi
                 style={({pressed}) => [s.primary, empty && s.disabled, pressed && s.pressed]}
                 onPress={() => { Keyboard.dismiss(); setReview(true); }}>
                 <Text style={[s.action, empty && s.label]}>Revisar cobro</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" style={s.button} onPress={() => setSplit(true)}>
+                <Text style={s.label}>{demo ? 'Dividir cuenta · Simular' : 'Dividir cuenta'}</Text>
               </Pressable>
             </>
           )}

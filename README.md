@@ -85,3 +85,13 @@ Aplica [005_webhook_pey.sql](supabase/migrations/005_webhook_pey.sql) y ejecuta 
 La tabla privada `eventos_pey` permite revisar importes distintos o pagos adicionales sin duplicar créditos. La función devuelve 503 si no hay secreto o todavía no existe la referencia, 401 ante firmas inválidas y 422 para transacciones no admitidas. Un enlace de regreso nunca confirma el pago.
 
 Ejecuta `deno test --node-modules-dir=none tests/pey.test.ts tests/webhook.test.ts` y [tests/webhook.sql](tests/webhook.sql) en la base de pruebas. La prueba SQL se revierte al terminar.
+
+## Paso 6 · Dividir cuenta
+
+Aplica la migración 006 y despliega de nuevo `crear-cobro`. En **Dividir cuenta** indica el total y entre 2 y 100 personas. El reparto equitativo asigna los centavos restantes a las primeras personas. El personalizado exige un importe positivo por persona y una suma exacta.
+
+En **CobraFácil Demo** empieza con $800 y prueba $200, $250 y $350 en **Personalizada**. La división en esta pantalla es una práctica local que se descarta al salir. No genera solicitudes en Pey ni altera los registros de venta.
+
+En el negocio real, **Guardar y cobrar por persona** crea la cuenta y sus partes en una sola transacción. Para emitir una solicitud se elige QR CoDi o enlace y se confirma el importe de esa persona. Se requiere una cuenta receptora activa y el webhook del comercio configurado. Las cuentas pendientes se pueden retomar en **Dividir cuenta**. Si ya se generó una solicitud, vuelve a mostrarla desde la misma parte.
+
+Pruebas de división: `node --experimental-strip-types --test tests/split.test.mjs`, `deno test --node-modules-dir=none tests/pey.test.ts` y `tests/division.sql` en una base de pruebas con las migraciones aplicadas.
