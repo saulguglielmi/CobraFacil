@@ -28,8 +28,8 @@ begin
   for p in select * from public.partes where cuenta_id=cuenta order by posicion loop
     intento:=gen_random_uuid();
     begin
-      perform public.reservar_parte_pey(intento,negocio,usuario,'032180000118359719',1,p.id);
-      raise exception 'Cambio de monto';
+      perform public.reservar_parte_pey(intento,negocio,usuario,'032180000118359719',p.importe_centavos+1,p.id);
+      raise exception 'Exceso de monto';
     exception when invalid_parameter_value then null; end;
     perform public.reservar_parte_pey(intento,negocio,usuario,'032180000118359719',p.importe_centavos,p.id);
     begin

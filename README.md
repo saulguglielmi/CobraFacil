@@ -1,6 +1,6 @@
 # CobraFácil
 
-Prototipo móvil de cobros para micronegocios en México. El Paso 1 prepara Expo con TypeScript, los colores y el esquema de Supabase. La pantalla inicial permite probar el cobro rápido en MXN. Ingresa hasta nueve dígitos enteros y dos decimales, añade un concepto opcional y selecciona QR CoDi, enlace o efectivo. Pulsa **Revisar cobro** para editarlo o comenzar uno nuevo. Sin Supabase se abre una demostración local. Con Supabase y Pey configurados, el botón de generación crea una solicitud real. El efectivo sigue en modo de prueba.
+Prototipo móvil de cobros para micronegocios en México. El Paso 1 prepara Expo con TypeScript, los colores y el esquema de Supabase. La pantalla inicial permite probar el cobro rápido en MXN. Ingresa hasta nueve dígitos enteros y dos decimales, añade un concepto opcional y selecciona QR CoDi, enlace o efectivo. Pulsa **Revisar cobro** para editarlo o comenzar uno nuevo. Sin Supabase se abre una demostración local. Con Supabase y Pey configurados, el botón de generación crea una solicitud real. En el comercio real, confirmar efectivo registra el importe en Supabase.
 
 ## Instalación
 
@@ -79,7 +79,7 @@ Aplica [005_webhook_pey.sql](supabase/migrations/005_webhook_pey.sql) y ejecuta 
 1. En [Desarrollador de Pey](https://portal.pey.mx/developers), abre el engrane de la API key del comercio. [Pey admite un solo webhook por clave](https://docs.pey.mx/docs/tutorials/getting-started/set-up-webhooks/). Comprueba si ya existe uno antes de cambiarlo.
 2. Usa `https://<proyecto>.supabase.co/functions/v1/pey-webhook/<uuid-del-comercio>` con el UUID completo y los guiones. Registra cada negocio por separado.
 3. En los secretos de Supabase Edge Functions guarda el secreto de firma entregado por Pey bajo el nombre `PEY_WEBHOOK_` seguido del UUID de ese comercio en minúsculas sin guiones. No uses la API key como secreto de firma ni lo incluyas en la app.
-4. Abre la app con sesión iniciada. El receptor admite [pagos QR CoDi](https://docs.pey.mx/docs/webhooks/codi/qr/) y [enlaces pagados](https://docs.pey.mx/docs/webhooks/payment-link/status-update/) con una transacción CoDi y saldo restante cero. El Paso 5 solo liquida el importe completo de una cuenta individual.
+4. Abre la app con sesión iniciada. El receptor admite [pagos QR CoDi](https://docs.pey.mx/docs/webhooks/codi/qr/) y [enlaces pagados](https://docs.pey.mx/docs/webhooks/payment-link/status-update/) con una transacción CoDi y saldo restante cero. Cada solicitud digital se valida por su importe exacto, aunque solo cubra una parte del total.
 5. Realtime comunica las inserciones en pagos. La app consulta el registro con RLS y muestra «¡Pago Recibido!» con el nombre del comercio y el importe. Al abrir la app, volver al primer plano o recuperar la conexión, se revisan hasta los 32 pagos más recientes de las últimas 24 horas. La confirmación permanece hasta que se cierre. SecureStore conserva en el dispositivo los últimos 32 identificadores leídos por usuario. No hay notificaciones del sistema con la app cerrada.
 
 La tabla privada `eventos_pey` permite revisar importes distintos o pagos adicionales sin duplicar créditos. La función devuelve 503 si no hay secreto o todavía no existe la referencia, 401 ante firmas inválidas y 422 para transacciones no admitidas. Un enlace de regreso nunca confirma el pago.
@@ -95,3 +95,15 @@ En **CobraFácil Demo** empieza con $800 y prueba $200, $250 y $350 en **Persona
 En el negocio real, **Guardar y cobrar por persona** crea la cuenta y sus partes en una sola transacción. Para emitir una solicitud se elige QR CoDi o enlace y se confirma el importe de esa persona. Se requiere una cuenta receptora activa y el webhook del comercio configurado. Las cuentas pendientes se pueden retomar en **Dividir cuenta**. Si ya se generó una solicitud, vuelve a mostrarla desde la misma parte.
 
 Pruebas de división: `node --experimental-strip-types --test tests/split.test.mjs`, `deno test --node-modules-dir=none tests/pey.test.ts` y `tests/division.sql` en una base de pruebas con las migraciones aplicadas.
+
+## Paso 7 · Abonos y pagos mixtos
+
+Aplica la migración 007. En **Abonos y pagos mixtos** introduce el total, abre una cuenta o retoma una existente. También puedes abonar por persona desde una cuenta dividida. El campo de importe propone todo el saldo disponible y permite indicar una cantidad menor.
+
+- En efectivo, revisa el importe y confirma que recibiste el dinero antes de registrarlo. Un abono registrado no puede eliminarse desde esta pantalla.
+- Para cobrar por CoDi, elige QR o enlace. Una solicitud pendiente reserva ese importe pero no se suma al dinero recibido. Solo puede haber una solicitud digital activa por parte. Mientras se confirma, puedes recibir el resto en efectivo.
+- La cuenta pasa de pendiente a pago parcial y se liquida al cubrir el total. El servidor comprueba el saldo bajo bloqueo antes de cada registro. Los importes inconsistentes se envían a revisión.
+
+En **CobraFácil Demo → Abonos y pagos mixtos · Simular** practica con $800. Registra $200 en efectivo simulado y $600 con **Simular CoDi**. Esta práctica se descarta al salir y no genera movimientos en Pey ni en Supabase.
+
+Ejecuta `node --experimental-strip-types --test tests/balance.test.mjs` y `tests/abonos.sql` en una base de pruebas con todas las migraciones aplicadas.

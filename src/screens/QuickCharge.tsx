@@ -13,7 +13,7 @@ const methods = ['QR CoDi', 'Enlace', 'Efectivo'] as const;
 const rows = [['1','2','3'], ['4','5','6'], ['7','8','9'], ['.','0','Borrar']];
 
 export default function QuickCharge({ onProfile, shop }: { onProfile?: () => void; shop?: Profile }) {
-  const [split, setSplit] = useState(false);
+  const [split, setSplit] = useState<'split'|'single'>();
   const demo = shop?.es_demo;
   const [input, setInput] = useState(demo ? '0.01' : '');
   const [concept, setConcept] = useState('');
@@ -28,8 +28,8 @@ export default function QuickCharge({ onProfile, shop }: { onProfile?: () => voi
     setReview(false);
   }
 
-  if (split) return <SplitBill shop={shop} initial={input} concept={concept}
-    onExit={saved => { if (saved) reset(); setSplit(false); }} />;
+  if (split) return <SplitBill single={split === 'single'} shop={shop} initial={input} concept={concept}
+    onExit={saved => { if (saved) reset(); setSplit(undefined); }} />;
 
   return (
     <SafeAreaView style={s.page}>
@@ -110,10 +110,13 @@ export default function QuickCharge({ onProfile, shop }: { onProfile?: () => voi
               </View>
               <Pressable accessibilityRole="button" disabled={empty} accessibilityState={{disabled: empty}}
                 style={({pressed}) => [s.primary, empty && s.disabled, pressed && s.pressed]}
-                onPress={() => { Keyboard.dismiss(); setReview(true); }}>
-                <Text style={[s.action, empty && s.label]}>Revisar cobro</Text>
+                onPress={() => { Keyboard.dismiss(); if (method === 'Efectivo') setSplit('single'); else setReview(true); }}>
+                <Text style={[s.action, empty && s.label]}>{method === 'Efectivo' ? 'Registrar efectivo' : 'Revisar cobro'}</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" style={s.button} onPress={() => setSplit(true)}>
+              <Pressable accessibilityRole="button" style={s.button} onPress={() => setSplit('single')}>
+                <Text style={s.label}>{demo ? 'Abonos y pagos mixtos · Simular' : 'Abonos y pagos mixtos'}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" style={s.button} onPress={() => setSplit('split')}>
                 <Text style={s.label}>{demo ? 'Dividir cuenta · Simular' : 'Dividir cuenta'}</Text>
               </Pressable>
             </>
