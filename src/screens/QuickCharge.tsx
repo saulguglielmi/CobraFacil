@@ -1,3 +1,4 @@
+import SalesHistory from './SalesHistory';
 import SplitBill from './SplitBill';
 import { useState } from 'react';
 import {
@@ -13,6 +14,7 @@ const methods = ['QR CoDi', 'Enlace', 'Efectivo'] as const;
 const rows = [['1','2','3'], ['4','5','6'], ['7','8','9'], ['.','0','Borrar']];
 
 export default function QuickCharge({ onProfile, shop }: { onProfile?: () => void; shop?: Profile }) {
+  const [history, setHistory] = useState(false);
   const [split, setSplit] = useState<'split'|'single'>();
   const demo = shop?.es_demo;
   const [input, setInput] = useState(demo ? '0.01' : '');
@@ -28,6 +30,8 @@ export default function QuickCharge({ onProfile, shop }: { onProfile?: () => voi
     setReview(false);
   }
 
+  if (history && shop) return <SalesHistory shop={shop} onBack={() => setHistory(false)} />;
+
   if (split) return <SplitBill single={split === 'single'} shop={shop} initial={input} concept={concept}
     onExit={saved => { if (saved) reset(); setSplit(undefined); }} />;
 
@@ -40,6 +44,9 @@ export default function QuickCharge({ onProfile, shop }: { onProfile?: () => voi
             <Text style={[s.brand, s.flex]}>CobraFácil</Text>
             <Text style={s.badge}>{demo ? 'Demo Pey' : shop ? 'MXN' : 'Modo de prueba'}</Text>
           </View>
+          {shop && <Pressable accessibilityRole="button" style={s.button} onPress={() => setHistory(true)}>
+            <Text style={s.label}>Historial y corte del día</Text>
+          </Pressable>}
           {onProfile && (
             <Pressable accessibilityRole="button" style={s.button} onPress={onProfile}>
               <Text style={s.label}>Mi negocio · {shop?.nombre}</Text>

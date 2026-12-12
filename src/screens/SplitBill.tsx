@@ -34,6 +34,7 @@ type Bill = {
   pagos: Payment[];
 };
 type Props = {
+  resumeId?: string;
   single?: boolean;
   shop?: Profile;
   initial: string;
@@ -61,7 +62,7 @@ function Button({ title, onPress, primary, disabled }: {
   );
 }
 
-export default function SplitBill({ single, shop, initial, concept, onExit }: Props) {
+export default function SplitBill({ resumeId, single, shop, initial, concept, onExit }: Props) {
   const simulate = !shop || shop.es_demo;
   const [input, setInput] = useState(shop?.es_demo ? '800' : initial);
   const [people, setPeople] = useState('3');
@@ -84,7 +85,7 @@ export default function SplitBill({ single, shop, initial, concept, onExit }: Pr
   const valid = shares.length >= (single ? 1 : 2) && !shares.includes(0) && delta === 0;
 
   useEffect(() => {
-    if (!supabase || !shop || simulate || bill) return;
+    if (!supabase || !shop || simulate || bill || resumeId) return;
     let active = true;
     supabase.from('cuentas').select('id,concepto,total_centavos,partes!inner(id)')
       .eq('comercio_id', shop.id).in('estado', ['pendiente', 'pago_parcial', 'en_revision'])
@@ -96,7 +97,7 @@ export default function SplitBill({ single, shop, initial, concept, onExit }: Pr
     return () => {
       active = false;
     };
-  }, [shop, simulate, bill]);
+  }, [shop, simulate, bill, resumeId]);
 
   const load = useCallback(async (id: string) => {
     if (!supabase || !shop || simulate) return;
@@ -111,6 +112,10 @@ export default function SplitBill({ single, shop, initial, concept, onExit }: Pr
     setError('');
     setBill({ ...data, partes: data.partes.sort((a, b) => a.posicion - b.posicion) });
   }, [shop, simulate]);
+
+  useEffect(() => {
+    if (resumeId) void load(resumeId);
+  }, [resumeId, load]);
 
   const billId = bill?.id;
   useEffect(() => {
@@ -212,6 +217,18 @@ export default function SplitBill({ single, shop, initial, concept, onExit }: Pr
   function back() {
     setSelected(undefined);
     if (bill) void load(bill.id);
+  }
+
+  if (resumeId && !bill) {
+    return (
+      <SafeAreaView style={s.page}>
+        <View style={s.body}>
+          <Text style={s.note}>{error || 'Abriendo cuenta…'}</Text>
+          {error && <Button title='Reintentar' onPress={() => load(resumeId)} />}
+          <Button title='Volver al historial' onPress={() => onExit(false)} />
+        </View>
+      </SafeAreaView>
+    );
   }
 
   return (
@@ -335,7 +352,11 @@ export default function SplitBill({ single, shop, initial, concept, onExit }: Pr
                   );
                 })}
                 {!simulate && <Button title='Actualizar pagos' onPress={() => load(bill.id)} />}
-                <Button primary title='Volver a cobrar' onPress={() => onExit(true)} />
+                <Button
+                  primary
+                  title={resumeId ? 'Volver al historial' : 'Volver a cobrar'}
+                  onPress={() => onExit(true)}
+                />
               </>
             )
             : (

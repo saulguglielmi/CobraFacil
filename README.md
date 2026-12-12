@@ -107,3 +107,27 @@ Aplica la migración 007. En **Abonos y pagos mixtos** introduce el total, abre 
 En **CobraFácil Demo → Abonos y pagos mixtos · Simular** practica con $800. Registra $200 en efectivo simulado y $600 con **Simular CoDi**. Esta práctica se descarta al salir y no genera movimientos en Pey ni en Supabase.
 
 Ejecuta `node --experimental-strip-types --test tests/balance.test.mjs` y `tests/abonos.sql` en una base de pruebas con todas las migraciones aplicadas.
+
+## Paso 8 · Historial y corte del día
+
+Aplica [008_historial.sql](supabase/migrations/008_historial.sql) después de las siete migraciones anteriores. En la pantalla principal del negocio selecciona **Historial y corte del día**.
+
+- El corte usa la fecha de registro de cada pago en la zona America/Mexico_City, de medianoche a medianoche. Un abono recibido hoy se cuenta hoy aunque la venta se haya abierto antes. Una cuenta liquidada se cuenta el día del último pago válido.
+- **Por cobrar ahora** muestra las cuentas abiertas de todas las fechas y su saldo actual. Las cuentas en revisión aparecen por separado. Los importes con incidencia, cancelaciones sin pago y solicitudes sin confirmar no se suman al corte.
+- **Del día** muestra cuentas abiertas ese día o con pagos registrados en esa fecha. **Abiertas** incluye pendientes, parciales y en revisión. **Todas** permite buscar también en fechas anteriores. La lista se pagina de 20 en 20 y se puede filtrar por estado o método. Usa el concepto o una referencia para localizar una operación.
+- Pulsa una cuenta para ver sus pagos y solicitudes. El saldo y el estado del detalle son actuales. Las cuentas abiertas con partes permiten retomar los abonos. Un QR individual ya emitido conserva su registro.
+- **Compartir corte** abre el selector de Android o iOS con el resumen del día seleccionado. Este corte es informativo y se actualiza con los pagos. No bloquea la jornada ni genera una factura.
+- El comercio de demostración muestra exclusivamente su propia actividad de Pey. Las simulaciones locales de división o abonos no se guardan en la base de datos.
+
+### Validación final
+
+Con las dependencias instaladas, usa Node 22.14 y Deno 2 para ejecutar las comprobaciones desde la raíz del proyecto.
+
+```powershell
+npm.cmd run typecheck
+node --experimental-strip-types --test tests/amount.test.mjs tests/profile.test.mjs tests/paymentInbox.test.mjs tests/split.test.mjs tests/balance.test.mjs tests/history.test.mjs
+deno test --node-modules-dir=none tests/pey.test.ts tests/webhook.test.ts
+npx.cmd expo export --platform all --output-dir .verify/bundle
+```
+
+En una base de prueba con las ocho migraciones, ejecuta los archivos SQL de `tests/` como administrador. Cada archivo crea sus propios registros dentro de una transacción y termina con `rollback`. Para comprobar el flujo en dispositivo, abre el historial de la demo, filtra CoDi, revisa el detalle del pago confirmado, cambia de fecha y vuelve a **Hoy**. Comprueba que el negocio real no incluya el centavo de la demo.
