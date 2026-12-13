@@ -1,160 +1,191 @@
-import SalesHistory from './SalesHistory';
-import SplitBill from './SplitBill';
-import { useState } from 'react';
+import {useEffect, useState} from 'react';
 import {
-  Keyboard, KeyboardAvoidingView, Platform, Pressable, SafeAreaView,
-  ScrollView, StatusBar, StyleSheet, Text, TextInput, View,
+  BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView,
+  StatusBar, StyleSheet, Text, View, useWindowDimensions,
 } from 'react-native';
-import { addPesos, displayAmount, enterKey, toCents } from '../services/amount';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {displayAmount, enterKey, toCents} from '../services/amount';
+import type {Profile} from '../services/profile';
+import {colors as c, layout as l} from '../theme/colors';
+import {Action, Field, Header, Icon, Notice} from '../components/Controls';
+import {useIndividual} from '../services/useIndividual';
+import {MenuRow} from '../components/Controls';
 import PaymentRequest from '../components/PaymentRequest';
-import type { Profile } from '../services/profile';
-import { colors } from '../theme/colors';
+import SalesHistory from './SalesHistory';
+import SplitBill, {type PracticeBill} from './SplitBill';
 
-const methods = ['QR CoDi', 'Enlace', 'Efectivo'] as const;
-const rows = [['1','2','3'], ['4','5','6'], ['7','8','9'], ['.','0','Borrar']];
+const tabs = ['Cobrar','Pendientes','Movimientos'] as const;
+type Tab = typeof tabs[number];
+const keys = [['1','2','3'],['4','5','6'],['7','8','9'],['.','0','Borrar']];
 
-export default function QuickCharge({ onProfile, shop }: { onProfile?: () => void; shop?: Profile }) {
-  const [history, setHistory] = useState(false);
-  const [split, setSplit] = useState<'split'|'single'>();
-  const demo = shop?.es_demo;
-  const [input, setInput] = useState(demo ? '0.01' : '');
-  const [concept, setConcept] = useState('');
-  const [method, setMethod] = useState<typeof methods[number]>(methods[0]);
-  const [review, setReview] = useState(false);
-  const empty = toCents(input) === 0;
-
-  function reset() {
-    setInput(demo ? '0.01' : '');
-    setConcept('');
-    setMethod(methods[0]);
-    setReview(false);
-  }
-
-  if (history && shop) return <SalesHistory shop={shop} onBack={() => setHistory(false)} />;
-
-  if (split) return <SplitBill single={split === 'single'} shop={shop} initial={input} concept={concept}
-    onExit={saved => { if (saved) reset(); setSplit(undefined); }} />;
-
-  return (
-    <SafeAreaView style={s.page}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
-      <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
-          <View style={s.row}>
-            <Text style={[s.brand, s.flex]}>CobraFácil</Text>
-            <Text style={s.badge}>{demo ? 'Demo Pey' : shop ? 'MXN' : 'Modo de prueba'}</Text>
-          </View>
-          {shop && <Pressable accessibilityRole="button" style={s.button} onPress={() => setHistory(true)}>
-            <Text style={s.label}>Historial y corte del día</Text>
-          </Pressable>}
-          {onProfile && (
-            <Pressable accessibilityRole="button" style={s.button} onPress={onProfile}>
-              <Text style={s.label}>Mi negocio · {shop?.nombre}</Text>
-            </Pressable>
-          )}
-          {demo && <Text style={s.notice}>Prueba de $0.01 MXN. El dinero va a la cuenta de prueba de Pey y no se devuelve. No uses esta cuenta para ventas.</Text>}
-          <View style={s.panel}>
-            <Text style={s.caption}>{review ? 'Revisa tu cobro' : 'Importe a cobrar'} · MXN</Text>
-            <Text accessibilityLiveRegion="polite" adjustsFontSizeToFit numberOfLines={1}
-              style={s.amount}>{displayAmount(input, review)}</Text>
-            {review ? (
-              <Text style={s.summary}>{method} · {concept.trim() || 'Sin concepto'}</Text>
-            ) : (
-              <TextInput accessibilityLabel="Concepto opcional" placeholder="Concepto (opcional)"
-                placeholderTextColor={colors.primary} value={concept} onChangeText={setConcept}
-                maxLength={40} returnKeyType="done" style={s.field} />
-            )}
-          </View>
-          {review && shop && method !== 'Efectivo' ? (
-            <PaymentRequest comercio={shop.id} centavos={toCents(input)} concepto={concept.trim()}
-              tipo={method === 'QR CoDi' ? 'qr' : 'enlace'} onEdit={() => setReview(false)} onReset={reset} />
-          ) : review ? (
-            <>
-              <Text style={s.notice}>Esta vista es de prueba. No se ha enviado ninguna solicitud ni registrado ningún pago.</Text>
-              <Pressable accessibilityRole="button" style={s.primary} onPress={() => setReview(false)}>
-                <Text style={s.action}>Editar cobro</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" style={s.button} onPress={reset}>
-                <Text style={s.label}>Nuevo cobro</Text>
-              </Pressable>
-            </>
-          ) : (
-            <>
-              {!demo && <>
-                <View style={[s.row, { flexWrap: 'wrap' }]}>
-                  {[20, 50, 100, 200].map(pesos => (
-                    <Pressable key={pesos} accessibilityRole="button"
-                      accessibilityLabel={`Sumar ${pesos} pesos`}
-                      disabled={addPesos(input, pesos) === input}
-                      style={({pressed}) => [s.button, s.quick, addPesos(input, pesos) === input && s.disabled, pressed && s.pressed]}
-                      onPress={() => { Keyboard.dismiss(); setInput(value => addPesos(value, pesos)); }}>
-                      <Text style={s.label}>+${pesos}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-                {rows.map(row => (
-                  <View key={row[0]} style={s.row}>
-                    {row.map(key => (
-                      <Pressable key={key} accessibilityRole="button"
-                        accessibilityLabel={key === '.' ? 'Punto decimal' : key}
-                        style={({pressed}) => [s.button, s.flex, pressed && s.pressed]}
-                        onPress={() => { Keyboard.dismiss(); setInput(value => enterKey(value, key)); }}>
-                        <Text style={key === 'Borrar' ? s.label : s.digit}>{key}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                ))}
-              </>}
-              <Text style={s.heading}>¿Cómo quieres cobrar?</Text>
-              <View style={s.row}>
-                {methods.filter(item => !demo || item !== 'Efectivo').map(item => (
-                  <Pressable key={item} accessibilityRole="radio" accessibilityState={{checked: method === item}}
-                    style={[s.button, s.flex, method === item && s.selected]}
-                    onPress={() => { Keyboard.dismiss(); setMethod(item); }}>
-                    <Text style={s.label}>{method === item ? '✓ ' : ''}{item}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              <Pressable accessibilityRole="button" disabled={empty} accessibilityState={{disabled: empty}}
-                style={({pressed}) => [s.primary, empty && s.disabled, pressed && s.pressed]}
-                onPress={() => { Keyboard.dismiss(); if (method === 'Efectivo') setSplit('single'); else setReview(true); }}>
-                <Text style={[s.action, empty && s.label]}>{method === 'Efectivo' ? 'Registrar efectivo' : 'Revisar cobro'}</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" style={s.button} onPress={() => setSplit('single')}>
-                <Text style={s.label}>{demo ? 'Abonos y pagos mixtos · Simular' : 'Abonos y pagos mixtos'}</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" style={s.button} onPress={() => setSplit('split')}>
-                <Text style={s.label}>{demo ? 'Dividir cuenta · Simular' : 'Dividir cuenta'}</Text>
-              </Pressable>
-            </>
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
-  );
+function Navigation({tab, select}:{tab:Tab; select:(tab:Tab)=>void}) {
+  const {width, fontScale} = useWindowDimensions();
+  const stack = width / fontScale < 344;
+  return <View style={[s.navigation, stack && {flexDirection:'column'}]}>
+    {tabs.map(name=>{
+      const current = tab === name;
+      const color = current ? c.primary : c.secondary;
+      return <Pressable key={name} accessibilityRole="tab" accessibilityLabel={name}
+        accessibilityState={{selected:current}} onPress={()=>select(name)} style={[s.tab,stack && s.tabRow]}>
+        <Icon name={name} color={color}/>
+        <Text style={{fontSize:14,textAlign:'center',flexShrink:1,color,fontWeight:current?'600':'400'}}>{name}</Text>
+      </Pressable>;
+    })}
+  </View>;
 }
 
-const s = StyleSheet.create({
-  flex: { flex: 1 },
-  page: { flex: 1, backgroundColor: colors.background, paddingTop: StatusBar.currentHeight },
-  body: { padding: 18, paddingBottom: 48, gap: 10, width: '100%', maxWidth: 500, alignSelf: 'center' },
-  row: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
-  brand: { fontSize: 24, fontWeight: '900', color: colors.secondary },
-  badge: { alignSelf: 'center', fontSize: 13, fontWeight: '700', color: colors.primary },
-  panel: { backgroundColor: colors.secondary, borderRadius: 24, padding: 18, marginVertical: 6 },
-  caption: { color: colors.background, fontSize: 16, textAlign: 'center' },
-  amount: { color: colors.background, fontSize: 54, fontWeight: '800', textAlign: 'center', marginVertical: 8 },
-  summary: { color: colors.background, fontSize: 18, textAlign: 'center' },
-  field: { backgroundColor: colors.background, borderRadius: 12, paddingHorizontal: 14, minHeight: 48, fontSize: 16, color: colors.text },
-  button: { borderWidth: 1, borderColor: colors.primary, minHeight: 56, backgroundColor: colors.background, justifyContent: 'center', borderRadius: 16, padding: 5 },
-  label: { textAlign: 'center', color: colors.secondary, fontSize: 16, fontWeight: '700' },
-  digit: { textAlign: 'center', color: colors.text, fontSize: 26, fontWeight: '600' },
-  quick: { minWidth: 60, flexGrow: 1, minHeight: 48, borderWidth: 2, borderColor: colors.accent },
-  pressed: { borderWidth: 3, borderColor: colors.accent },
-  heading: { color: colors.text, fontWeight: '700', fontSize: 17, marginTop: 6 },
-  selected: { borderColor: colors.primary, borderWidth: 2 },
-  primary: { backgroundColor: colors.primary, borderRadius: 18, padding: 17, marginTop: 6 },
-  disabled: { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.primary },
-  action: { color: colors.background, fontSize: 19, fontWeight: '700', textAlign: 'center' },
-  notice: { color: colors.text, fontSize: 17, lineHeight: 25, padding: 8 },
+export default function QuickCharge({onProfile,shop,exitPractice}: {onProfile?:()=>void; shop?:Profile; exitPractice?:()=>void}) {
+  const flow=useIndividual(shop);
+  const [bills,setBills]=useState<PracticeBill[]>([]);
+  const [resume,setResume]=useState<PracticeBill>();
+
+  const [practice, setPractice] = useState(false);
+  const [tab, setTab] = useState<Tab>('Cobrar');
+  const localBills=bills.filter(b=>b.parts.every(p=>p.paid)===(tab==='Movimientos'));
+  const [step, setStep] = useState<'input'|'concept'|'split'|'preview'>('input');
+  const demo = !!shop?.es_demo;
+  const [input, setInput] = useState(demo ? '0.01' : '');
+  const [concept, setConcept] = useState('');
+  const [draft, setDraft] = useState('');
+  const {height, fontScale} = useWindowDimensions();
+  const compact = height < 720 || fontScale > 1.1;
+  const needsSetup = !!shop && (!shop.clabe || flow.blocked);
+  const amount = displayAmount(input, !input.includes('.'));
+  const back = () => setStep('input');
+  function reset() {
+    flow.close();
+    setTab('Cobrar');
+    setInput(demo ? '0.01' : '');
+    setConcept('');
+    back();
+  }
+  useEffect(()=>{
+    if (practice || step==='split') return;
+    const listener = BackHandler.addEventListener('hardwareBackPress',()=>{
+      if (flow.active) { if (flow.active.estado!=='generando') reset(); return true; }
+      if (step !== 'input') { back(); return true; }
+      if (tab !== 'Cobrar') { setTab('Cobrar'); return true; }
+      if (exitPractice) { exitPractice(); return true; }
+      return false;
+    });
+    return ()=>listener.remove();
+  },[step,tab,demo,practice,exitPractice,flow.active]);
+
+
+  if (practice) return <QuickCharge exitPractice={()=>setPractice(false)}/>;
+  if (step === 'split') return <SplitBill shop={shop} initial={input} concept={concept} practiceBill={resume}
+    onPractice={bill=>setBills(list=>[bill,...list.filter(b=>b.id!==bill.id)])}
+    onExit={saved=>{setResume(undefined); if(saved) reset(); else back();}}/>;
+  const nav = <Navigation tab={tab} select={setTab}/>;
+  if (flow.active) return <SafeAreaView style={s.page}>
+    <ScrollView contentContainerStyle={s.body}>
+      <PaymentRequest key={flow.active.id} shop={shop} ticket={flow.active} flow={flow}
+        onNew={reset} onBack={()=>{if(tab==='Cobrar') reset(); else flow.close();}}/>
+    </ScrollView>
+  </SafeAreaView>;
+  if (tab !== 'Cobrar' && shop) return <SalesHistory key={tab} shop={shop}
+    onIndividual={flow.open} pending={tab==='Pendientes'} onBack={()=>setTab('Cobrar')} navigation={nav}/>;
+
+  return <SafeAreaView style={s.page}>
+    <StatusBar barStyle="dark-content" backgroundColor={c.background}/>
+    <KeyboardAvoidingView style={s.flex} behavior={Platform.OS==='ios'?'padding':undefined}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
+        {tab!=='Cobrar' ? <>
+          <Header title={tab} onBack={()=>setTab('Cobrar')}/>
+          <Notice kind="pending" message="Práctica local · Las operaciones se descartan al salir."/>
+          {localBills.map(b=><MenuRow key={b.id} title={displayAmount((b.total/100).toFixed(2),true)+' · '+b.name}
+            badge={b.parts.filter(p=>p.paid).length+'/'+b.parts.length}
+            onPress={()=>{setResume(b);setStep('split');}}/>)}
+          {flow.tickets.filter(t=>(t.estado==='confirmada')===(tab==='Movimientos')).map(t=>
+            <MenuRow key={t.id} title={displayAmount((t.centavos/100).toFixed(2),true)+' · '+(t.concepto || t.referencia)}
+              onPress={()=>flow.open(t)}/>)}
+          {!localBills.length && !flow.tickets.some(t=>(t.estado==='confirmada')===(tab==='Movimientos')) &&
+            <Text style={s.meta}>No hay operaciones en esta vista.</Text>}
+        </> : step==='concept' ? <>
+          <Header title="Concepto" onBack={back}/>
+          <Field label="Concepto opcional" value={draft} onChangeText={setDraft} autoFocus
+            maxLength={40} returnKeyType="done" onSubmitEditing={()=>{setConcept(draft.trim());back();}}/>
+          <Action title="Guardar concepto" onPress={()=>{Keyboard.dismiss();setConcept(draft.trim());back();}}/>
+        </> : step==='preview' ? <>
+          <Header title={demo?'Demo de Pey':'Vista de prueba'} onBack={demo?undefined:back}/>
+          <Text style={s.meta}>{shop?.nombre || 'Práctica local'}</Text>
+          <Text style={s.amount} numberOfLines={1} adjustsFontSizeToFit>{displayAmount(input,true)}</Text>
+          {!!concept && <Text style={s.meta}>{concept}</Text>}
+          <Notice kind="pending" message="Prueba de $0.01 MXN. El dinero va a la cuenta de prueba de Pey y no se devuelve. No la uses para ventas."/>
+          <Action title="Confirmar y generar QR CoDi" onPress={()=>{back();void flow.start(1,concept);}}/>
+          <Action secondary title="Editar cobro" onPress={back}/>
+        </> : <>
+          <View style={s.header}>
+            <Text accessibilityRole="header" style={s.brand}>cobrafácil</Text>
+            {shop ? <Pressable style={s.shop} accessibilityRole="button" onPress={onProfile}
+              accessibilityLabel={'Mi negocio, '+shop.nombre}>
+              <Icon name="shop" size={18}/>
+              <Text numberOfLines={1} style={s.name}>{demo?'Demo':shop.nombre}</Text>
+            </Pressable> : exitPractice ?
+              <Pressable accessibilityRole="button" onPress={exitPractice} style={s.clear}>
+                <Text style={{fontSize:16,color:c.primary}}>Salir de práctica</Text>
+              </Pressable> : <Text style={s.meta}>Práctica local</Text>}
+          </View>
+          {needsSetup ? <>
+            <Notice kind="pending" message="Tu negocio aún no puede recibir pagos con CoDi."/>
+            {onProfile && <Action secondary title="Revisar configuración" onPress={onProfile}/>}
+          </> : demo ? <Notice kind="pending" message="Demo de Pey · Dinero real. Importe fijo de un centavo."/> :
+            !shop && <Text style={s.mode}>Simulación · Sin cobros reales</Text>}
+          {!!flow.warning && <Notice message={flow.warning}/>}
+          <View style={s.amountBlock}>
+            <Text style={s.meta}>MXN</Text>
+            <Text accessibilityLiveRegion="polite" numberOfLines={1} adjustsFontSizeToFit style={s.amount}>{amount}</Text>
+            <Action secondary icon={concept?undefined:'plus'} title={concept || 'Agregar concepto'}
+              onPress={()=>{setDraft(concept);setStep('concept');}}/>
+          </View>
+          {!demo && <View style={s.pad}>
+            {keys.map(row=><View key={row[0]} style={s.keyRow}>
+              {row.map(key=><Pressable key={key} accessibilityRole="button"
+                accessibilityLabel={key==='Borrar'?'Borrar último dígito':key==='.'?'Punto decimal':key}
+                onPress={()=>setInput(value=>enterKey(value,key))}
+                style={({pressed})=>[s.key,!compact && s.largeKey,pressed && s.pressed]}>
+                {key==='Borrar'?<Icon name="erase" size={26} color={c.text}/>:<Text style={s.digit}>{key}</Text>}
+              </Pressable>)}
+            </View>)}
+            <Pressable accessibilityRole="button" disabled={!input} onPress={()=>setInput('')} style={s.clear}>
+              <Text style={[s.meta,!!input && {color:c.primary}]}>Limpiar importe</Text>
+            </Pressable>
+          </View>}
+          <View style={s.actions}>
+            <Action icon="Cobrar" title="Cobrar con CoDi" disabled={toCents(input)<=0 || needsSetup}
+              onPress={()=>demo?setStep('preview'):void flow.start(toCents(input),concept)}/>
+            {demo ? <Text style={s.meta}>La demo de un centavo no admite división.</Text> :
+              <Action secondary icon="people" title="Dividir cuenta" onPress={()=>setStep('split')}/>}
+            {shop && <Action secondary title="Practicar sin dinero" onPress={()=>setPractice(true)}/>}
+          </View>
+        </>}
+        {step==='input' && nav}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  </SafeAreaView>;
+}
+
+const s=StyleSheet.create({
+  page:{flex:1,backgroundColor:c.background},
+  flex:{flex:1},
+  body:{flexGrow:1,alignSelf:'center',width:'100%',maxWidth:520,paddingHorizontal:l.margin,paddingTop:8,gap:8,paddingBottom:8},
+  header:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,minHeight:l.target,flexWrap:'wrap'},
+  brand:{fontSize:24,fontWeight:'700',letterSpacing:-0.8,color:c.primary},
+  shop:{flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:8,minHeight:l.target,flex:1,minWidth:96},
+  name:{flexShrink:1,fontSize:16,color:c.text},
+  mode:{textAlign:'center',color:c.pending,fontSize:14},
+  amountBlock:{justifyContent:'center',paddingVertical:8},
+  amount:{fontSize:52,fontWeight:'700',color:c.text,textAlign:'center',fontVariant:['tabular-nums'],letterSpacing:-1.2},
+  meta:{fontSize:14,color:c.secondary,textAlign:'center'},
+  pad:{justifyContent:'center',flexGrow:1},
+  keyRow:{flexDirection:'row',gap:8},
+  key:{flex:1,minHeight:l.target,borderRadius:l.radius,alignItems:'center',justifyContent:'center'},
+  largeKey:{minHeight:56},
+  digit:{fontSize:28,color:c.text,fontWeight:'500'},
+  pressed:{backgroundColor:c.surface},
+  clear:{minHeight:l.target,alignSelf:'center',justifyContent:'center',paddingHorizontal:16},
+  actions:{gap:8},
+  navigation:{flexDirection:'row',borderTopWidth:1,borderColor:c.divider,paddingTop:8},
+  tab:{flex:1,minHeight:52,alignItems:'center',justifyContent:'center',gap:4},
+  tabRow:{flex:0,flexDirection:'row',gap:8,justifyContent:'flex-start',paddingHorizontal:16,paddingVertical:8},
 });

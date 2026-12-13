@@ -1,194 +1,119 @@
-import { handle } from "../supabase/functions/crear-cobro/handler.ts";
+import {handle} from '../supabase/functions/crear-cobro/handler.ts';
+const comercio=crypto.randomUUID(), intento=crypto.randomUUID();
+const clabe='032180000118359719';
+const png='iVBORw0KGgo-fixture';
+const suffix=comercio.replaceAll('-','');
+const draft={accion:'crear',comercio,intento,concepto:'Café',centavos:18000};
+const query={accion:'consultar',comercio,intento};
 
-const comercio = crypto.randomUUID(), intento = crypto.randomUUID();
-const clabe = "032180000118359719";
-const config = {
-  apiKey: "fixture",
-  clabe,
-  successUrl: "https://example.org/ok",
-  backUrl: "https://example.org/back",
-};
-
-async function run(tipo: string, scenario = "") {
-  const calls: string[] = [];
-  const bodies: Record<string, unknown>[] = [];
-  const env: Record<string, string> = {
-    SUPABASE_URL: "https://test.invalid",
-    PEY_COMERCIOS: JSON.stringify({
-      [comercio]: scenario === "missing"
-        ? null
-        : scenario === "defaults"
-        ? { clabe, apiKey: "fixture" }
-        : config,
-    }),
+function fixture(mode='') {
+  const env: Record<string,string>={
+    SUPABASE_URL:'https://test.invalid', SUPABASE_SERVICE_ROLE_KEY:'fixture',
+    PEY_COMERCIOS:JSON.stringify({[comercio]:{clabe,apiKey:'commercial'}}),
+    ['PEY_DEMO_'+suffix]:'demo-key',
+    ['PEY_WEBHOOK_'+suffix]:'test',
   };
-  const demo = scenario.startsWith("demo");
-  if (scenario === "demo") {
-    env["PEY_DEMO_" + comercio.replaceAll("-", "")] = "demo-key";
-  }
-  const req = new Request("https://test.invalid", {
-    method: "POST",
-    headers: scenario === "anonymous" ? {} : { Authorization: "Bearer test" },
-    body: JSON.stringify({
-      comercio,
-      intento,
-      parte: scenario.startsWith("split") ? comercio : undefined,
-      centavos: scenario === "zero"
-        ? 0
-        : demo && scenario !== "demo-limit"
-        ? 1
-        : 1234,
-      concepto: "Café",
-      tipo,
-    }),
-  });
-  const mock = async (input: RequestInfo | URL, options?: RequestInit) => {
-    const path = new URL(String(input)).pathname;
-    if (
-      path === "/codi/qr" && demo &&
-      new Headers(options?.headers).get("Authorization") !== "Bearer demo-key"
-    ) throw Error("wrong key");
+  if(mode==='unsigned') delete env['PEY_WEBHOOK_'+suffix];
+  const calls:string[]=[];
+  const payloads:Record<string,unknown>[]=[];
+  let reserved=false;
+  const record:Record<string,unknown>={id:intento,concepto:'Café',centavos:18000,demo:mode==='demo',
+    referencia:null,estado:'pendiente',vence:'2026-12-01T10:00:00Z',ahora:'2026-12-01T09:59:00Z'};
+  const send=async (url: RequestInfo|URL, opts?:RequestInit)=>{
+    const path=new URL(String(url)).pathname;
     calls.push(path);
-    bodies.push(JSON.parse(String(options?.body ?? "{}")));
-    if (path === "/auth/v1/user") {
-      return Response.json({ id: crypto.randomUUID() });
+    const value=JSON.parse(String(opts?.body??'{}'));
+    if(path==='/auth/v1/user') return Response.json({id:crypto.randomUUID()});
+    if(path==='/rest/v1/comercios') return Response.json(mode==='foreign'?[]:[{
+      clabe:mode==='demo'?'012180015826225713':mode==='changed'?'other':clabe,es_demo:mode==='demo'}]);
+    if(path.endsWith('/iniciar_codi') || path.endsWith('/iniciar_parte_codi')){
+      if(path.endsWith('/iniciar_parte_codi')) record.parte=intento;
+      const created=!reserved;
+      reserved=true;
+      if(created) record.centavos=value.centavos;
+      return Response.json(created);
     }
-    if (path === "/rest/v1/comercios") {
-      return Response.json(
-        scenario === "foreign" ? [] : [{
-          es_demo: demo,
-          clabe: demo
-            ? "012180015826225713"
-            : scenario === "changed"
-            ? "other"
-            : clabe,
-        }],
-      );
+    if(path.endsWith('/estado_codi'))return Response.json(reserved?record:null);
+    if(path.endsWith('/resolver_codi')){
+      if(value.resultado==='emitida') Object.assign(record,{referencia:value.referencia,imagen:value.imagen});
+      else record.estado=value.resultado;
+      return Response.json(true);
     }
-    if (path.endsWith("reservar_parte_pey")) {
-      return Response.json({}, {
-        status: scenario === "split-duplicate" ? 409 : 200,
-      });
-    }
-    if (path.endsWith("reservar_solicitud_pey")) {
-      return Response.json({}, {
-        status: scenario === "duplicate" ? 409 : 200,
-      });
-    }
-    if (path === "/rest/v1/solicitudes") {
-      return Response.json([{ id: intento, cuenta_id: comercio }]);
-    }
-    if (path === "/rest/v1/cuentas") return Response.json([{ id: comercio }]);
-    if (scenario === "disabled" || scenario === "split-disabled") {
-      return Response.json({
-        error: {
-          type: "INVALID_STATE",
-          message: "API key does not have CoDi enabled",
-        },
-      }, { status: 400 });
-    }
-    if (scenario === "timeout") throw Error();
-    return Response.json({
-      id: "ref",
-      url: "https://example.org/pay",
-      qrImage: "png",
-    });
+    if(path==='/transaction/codi/qr/ref') return Response.json({items:mode==='activity'?[{status:'PAID'}]:[]});
+    if(path!=='/codi/qr') throw Error('Ruta inesperada');
+    payloads.push(value);
+    if(mode==='demo' && new Headers(opts?.headers).get('authorization')!=='Bearer demo-key') throw Error();
+    if(mode==='timeout') throw Error();
+    if(mode==='disabled') return Response.json({error:{type:'INVALID_STATE',message:'API key does not have CoDi enabled'}},{status:400});
+    return Response.json({id:'ref',qrImage:mode==='no-image'?null:png},{status:201});
   };
-  const response = await handle(req, (k) => env[k], mock as typeof fetch);
-  return {
-    calls,
-    bodies,
-    status: response.status,
-    data: await response.json(),
+  const run=async (body:unknown=draft)=>{
+    const response=await handle(new Request('https://test.invalid',{method:'POST',
+      headers:mode==='anonymous'?{}:{Authorization:'Bearer fixture'},body:JSON.stringify(body)}),
+      name=>env[name],send as typeof fetch);
+    return {status:response.status,data:await response.json()};
   };
+  return {run,calls,payloads,record};
 }
-for (const tipo of ["qr", "enlace"]) {
-  Deno.test(tipo + " convierte centavos y guarda referencia", async () => {
-    const { calls, bodies, status, data } = await run(tipo);
-    if (
-      status !== 200 ||
-      calls[3] !== (tipo === "qr" ? "/codi/qr" : "/payment-link/create") ||
-      bodies[3].amount !== 12.34 || bodies[4].referencia_pey !== "ref" ||
-      (tipo === "qr"
-        ? data.imagen !== "png"
-        : data.enlace !== "https://example.org/pay")
-    ) {
-      throw Error("Contrato incorrecto");
-    }
+for(const field of [{tipo:'enlace'},{tipo:'efectivo'},{parte:intento},{estado:'liquidada'},{centavos:0},{centavos:1.5},{metodo:'mixto'}]){
+  Deno.test('Rechaza '+JSON.stringify(field),async()=>{
+    const f=fixture();
+    if((await f.run({...draft,...field})).status!==400 || f.calls.length) throw Error();
   });
 }
-for (
-  const scenario of [
-    "anonymous",
-    "zero",
-    "foreign",
-    "missing",
-    "changed",
-    "duplicate",
-  ]
-) {
-  Deno.test(scenario, async () => {
-    const { calls, status } = await run("qr", scenario);
-    if (
-      status < 400 || calls.some((path) => path.startsWith("/codi"))
-    ) throw Error("Acceso incorrecto");
+for(const scenario of ['anonymous','foreign','unsigned','changed','demo']){
+  Deno.test('Bloqueo '+scenario,async()=>{
+    const f=fixture(scenario);
+    if((await f.run()).status<400 || f.payloads.length) throw Error();
   });
 }
-Deno.test("Ante una respuesta incierta se solicita revisión", async () => {
-  const { status, bodies } = await run("qr", "timeout");
-  if (status !== 502 || bodies[4].estado !== "en_revision") throw Error();
+Deno.test('Doble envío, importe, vigencia y recuperación del mismo QR',async()=>{
+  const f=fixture();
+  const results=await Promise.all([f.run(),f.run()]);
+  const qr=await f.run(query);
+  if(results.some(r=>r.status!==200)||f.payloads.length!==1 || f.payloads[0].amount!==180 ||
+    f.payloads[0].expiration!==600 || qr.data.imagen!==png || qr.data.referencia!=='ref') throw Error();
+  if((await f.run({...draft,centavos:111})).status!==409) throw Error();
+});
+Deno.test('Demo aislada con un centavo',async()=>{
+  const f=fixture('demo');
+  if((await f.run({...draft,centavos:1})).status!==200 || f.payloads[0].amount!==0.01) throw Error();
+});
+Deno.test('Respuesta perdida no provoca otro POST',async()=>{
+  const f=fixture('timeout');
+  if((await f.run()).status!==502 || (await f.run()).data.estado!=='en_revision'||f.payloads.length!==1) throw Error();
+});
+Deno.test('Rechazo definitivo cancela',async()=>{
+  const f=fixture('disabled');
+  if((await f.run()).data.error!=='codi_inactivo'||f.record.estado!=='cancelada') throw Error();
+});
+Deno.test('Imagen ausente conserva referencia',async()=>{
+  const f=fixture('no-image');
+  const r=await f.run();
+  if(r.data.imagen!==null||r.data.referencia!=='ref') throw Error();
+});
+Deno.test('Expiración requiere consulta sin actividad',async()=>{
+  const f=fixture();
+  await f.run();
+  f.record.ahora=f.record.vence;
+  if((await f.run(query)).data.estado!=='expirada'||f.payloads.length!==1) throw Error();
+});
+Deno.test('Actividad externa oculta QR y espera firma',async()=>{
+  const f=fixture('activity');
+  await f.run();
+  const r=await f.run(query);
+  if(!r.data.actividad || r.data.imagen || r.data.estado!=='pendiente') throw Error();
 });
 
-Deno.test("Enlace con las dos páginas de retorno predeterminadas", async () => {
-  const { status, bodies } = await run("enlace", "defaults");
-  const root = "https://test.invalid/functions/v1/retorno-pey/";
-  if (
-    status !== 200 || bodies[3].successUrl !== root + "regreso" ||
-    bodies[3].backUrl !== root + "cancelacion"
-  ) throw Error();
+Deno.test('Parte fija usa reserva dedicada y recupera la misma solicitud',async()=>{
+  const f=fixture();
+  const part={...draft,accion:'parte',centavos:1500};
+  const r=await f.run(part);
+  const again=await f.run(part);
+  if(r.status!==200||again.status!==200||f.payloads.length!==1||f.payloads[0].amount!==15||
+    !f.calls.some(p=>p.endsWith('/iniciar_parte_codi')))throw Error();
 });
-
-Deno.test("CoDi inactivo cancela la solicitud y su cuenta", async () => {
-  const { data, bodies, status } = await run("qr", "disabled");
-  if (
-    status !== 409 || data.error !== "codi_inactivo" ||
-    bodies[4].estado !== "cancelada" || bodies[5].estado !== "cancelada"
-  ) throw Error();
-});
-
-Deno.test("La demo usa una clave separada y un centavo", async () => {
-  const { status, bodies } = await run("qr", "demo");
-  if (status !== 200 || bodies[3].amount !== 0.01) throw Error();
-});
-for (const scenario of ["demo-limit", "demo-missing"]) {
-  Deno.test(scenario, async () => {
-    const { status, calls } = await run("qr", scenario);
-    if (
-      status !== (scenario === "demo-limit" ? 400 : 409) || calls.length !== 2
-    ) {
-      throw Error();
-    }
-  });
-}
-
-for (const type of ["qr", "enlace"]) {
-  Deno.test(
-    "Conserva " + type + " de una parte al retomar la cuenta",
-    async () => {
-      const { calls, bodies, status, data } = await run(type, "split");
-      if (
-        status !== 200 || !calls[2].endsWith("reservar_parte_pey") ||
-        bodies[2].parte !== comercio ||
-        JSON.stringify(bodies[4].entrega) !== JSON.stringify(data)
-      ) throw Error();
-    },
-  );
-}
-Deno.test("No emite una segunda solicitud para la misma parte", async () => {
-  const { status, calls } = await run("qr", "split-duplicate");
-  if (status !== 409 || calls.length !== 3) throw Error();
-});
-Deno.test("Un rechazo por CoDi inactivo no cancela toda la cuenta dividida", async () => {
-  const { calls, status } = await run("qr", "split-disabled");
-  if (status !== 409 || calls.includes("/rest/v1/cuentas")) throw Error();
+Deno.test('La demo bancaria no acepta una parte, ni de un centavo',async()=>{
+  const f=fixture('demo');
+  if((await f.run({...draft,accion:'parte',centavos:1})).status!==400||f.payloads.length)throw Error();
 });

@@ -1,4 +1,36 @@
-# CobraFácil
+# cobrafácil
+
+## Fase 4 · División de cuentas
+
+El límite vigente es de 2 a 15 personas. Usa **Practicar sin dinero** en la demo de Pey. Teclea 20, entra en **Dividir cuenta**, elige **Porcentaje** y escribe 75 y 25. Pulsa **Crear cuenta dividida** y después **Cobrar** en la primera fila. Solo en práctica aparece **Simular pago de prueba**. Regresa a la cuenta y comprueba que falten $5.00. Inicia otro cobro y recupera la mesa desde **Pendientes**. La práctica se guarda en memoria mientras sigas en ese modo. La demo bancaria de un centavo permanece separada.
+
+[Capturas y validaciones](docs/fase-4/README.md)
+
+## Fase 3 · Cobro individual CoDi
+
+Abre la demo de Pey y elige **Practicar sin dinero**. Captura 180, agrega un concepto y pulsa **Cobrar con CoDi**. El QR solo contiene texto de prueba. Pulsa **Nuevo cobro**, abre **Pendientes**, recupera el mismo intento y pulsa **Simular pago de prueba**. Comprueba el importe y la referencia en **Movimientos**. La práctica se descarta al salir.
+
+El cliente comprueba el contrato antes de solicitar dinero. La operación conectada requiere la migración 009 y las dos funciones actualizadas. La demo conectada conserva la confirmación explícita de un centavo real. Consulta [validaciones y despliegue](docs/fase-3/README.md). Las fases anteriores describen versiones previas.
+
+## Fase 2 · Revisión visual
+
+En Expo Go recarga el proyecto. En la demo de Pey elige **Practicar sin dinero** para probar el teclado. Introduce 180, agrega un concepto y abre **Dividir cuenta**. Al volver se conserva el borrador. **Cobrar con CoDi** en práctica abre una vista simulada. La nueva acción normal también se mantiene en simulación hasta completar la fase 3. En la demo de un centavo la confirmación explícita sí puede generar una solicitud real. Evita confirmarla durante la revisión visual.
+
+Revisa [las comparativas de interfaz](docs/fase-2/README.md). Las instrucciones de los pasos originales corresponden a la versión anterior y algunas acciones ya cambiaron de lugar.
+
+## Fase 1 · Acceso desde otra red
+
+Con Node 22.14 y una copia limpia ejecuta `npm ci`. Copia .env.example a .env solo si no existe. Para la práctica local deja las variables vacías. Para entrar con correo configura la URL raíz HTTPS de Supabase y la clave publicable del mismo proyecto con prefijo sb_publishable_. Una configuración parcial muestra una advertencia. Reinicia Expo al cambiar variables. Nunca incluyas una clave secreta en variables públicas.
+
+En Auth configura una Site URL HTTPS propia y accesible desde el teléfono. Si necesitas una página distinta, permite su URL exacta en Redirect URLs y usa EXPO_PUBLIC_EMAIL_REDIRECT_URL con esa misma página, sin parámetros. Debe ser una página de confianza de tu equipo sin rastreadores ni registro de tokens. Si se deja vacía, se usa el destino configurado en Supabase. No uses el túnel temporal como retorno. Para confirmar, abre el correo más reciente y regresa a la app para iniciar sesión. Puedes solicitar otro correo desde el acceso.
+
+Para la misma LAN usa `npm start`. Para pruebas externas autorizadas usa `npm run start:externo` y escanea el QR de Metro desde Expo Go compatible con SDK 54. El túnel de desarrollo depende de la PC encendida, internet y ngrok. Quien conozca la dirección podrá acceder al servidor de desarrollo. Compártela solo con participantes autorizados, ciérrala al terminar con Ctrl+C y nunca la uses como entrega pública. Un teléfono atascado antes de mostrar texto de la app requiere revisar la dirección, conectividad y versión de Expo Go. Si aparece «Recuperando sesión…» o «Cargando perfil…», espera el mensaje y reintenta con conexión.
+
+Cada usuario ve sus negocios por propietario. El primer registro permite crear un perfil sin CLABE. No asigna la demo de otra persona. Cada destino de cobro requiere configuración y validación de Pey por negocio, más un webhook firmado. La CLABE por sí sola no confirma activación. Solo el servidor puede determinar si existe la configuración correspondiente y el proveedor puede rechazarla. No uses una cuenta personal para pruebas compartidas.
+
+Para validar usa dos identidades de prueba autorizadas, una en Wi-Fi y otra con datos. Inicia sesión, comprueba que cada una solo accede a su negocio, reinicia, cambia entre perfiles propios, verifica que se limpien los borradores y avisos, cierra sesión e intercambia los dispositivos. No generes cobros. Registra dónde se detuvo cualquier fallo sin incluir URLs de confirmación, credenciales, CLABE o QR.
+
+## Funcionalidad de la versión anterior
 
 Prototipo móvil de cobros para micronegocios en México. El Paso 1 prepara Expo con TypeScript, los colores y el esquema de Supabase. La pantalla inicial permite probar el cobro rápido en MXN. Ingresa hasta nueve dígitos enteros y dos decimales, añade un concepto opcional y selecciona QR CoDi, enlace o efectivo. Pulsa **Revisar cobro** para editarlo o comenzar uno nuevo. Sin Supabase se abre una demostración local. Con Supabase y Pey configurados, el botón de generación crea una solicitud real. En el comercio real, confirmar efectivo registra el importe en Supabase.
 
@@ -88,7 +120,7 @@ Ejecuta `deno test --node-modules-dir=none tests/pey.test.ts tests/webhook.test.
 
 ## Paso 6 · Dividir cuenta
 
-Aplica la migración 006 y despliega de nuevo `crear-cobro`. En **Dividir cuenta** indica el total y entre 2 y 100 personas. El reparto equitativo asigna los centavos restantes a las primeras personas. El personalizado exige un importe positivo por persona y una suma exacta.
+Aplica la migración 006 y despliega de nuevo `crear-cobro`. En **Dividir cuenta** indica el total y entre 2 y 15 personas. El reparto equitativo asigna los centavos restantes a las primeras personas. El personalizado exige un importe positivo por persona y una suma exacta.
 
 En **CobraFácil Demo** empieza con $800 y prueba $200, $250 y $350 en **Personalizada**. La división en esta pantalla es una práctica local que se descarta al salir. No genera solicitudes en Pey ni altera los registros de venta.
 
@@ -125,7 +157,7 @@ Con las dependencias instaladas, usa Node 22.14 y Deno 2 para ejecutar las compr
 
 ```powershell
 npm.cmd run typecheck
-node --experimental-strip-types --test tests/amount.test.mjs tests/profile.test.mjs tests/paymentInbox.test.mjs tests/split.test.mjs tests/balance.test.mjs tests/history.test.mjs
+node --experimental-strip-types --test tests/individual.test.mjs tests/design.test.mjs tests/access.test.mjs tests/amount.test.mjs tests/profile.test.mjs tests/paymentInbox.test.mjs tests/split.test.mjs tests/balance.test.mjs tests/history.test.mjs
 deno test --node-modules-dir=none tests/pey.test.ts tests/webhook.test.ts
 npx.cmd expo export --platform all --output-dir .verify/bundle
 ```

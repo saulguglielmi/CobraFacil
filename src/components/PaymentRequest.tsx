@@ -1,97 +1,94 @@
-import { useContext, useRef, useState } from 'react';
-import { Image, Pressable, Share, StyleSheet, Text, View } from 'react-native';
-import { randomUUID } from 'expo-crypto';
-import { supabase } from '../services/supabase';
-import { ConfirmedPayments } from '../services/paymentAlerts';
-import { colors } from '../theme/colors';
+import {useEffect,useMemo,useState} from 'react';
+import {ActivityIndicator,Image,StyleSheet,Text,View} from 'react-native';
+import Svg,{Path} from 'react-native-svg';
+import qrcode from 'qrcode-generator';
+import {Action,Header,Notice} from './Controls';
+import {colors} from '../theme/colors';
+import {displayAmount} from '../services/amount';
+import {visibleQr,type Ticket} from '../services/individual';
+import type {useIndividual} from '../services/useIndividual';
+import type {Profile} from '../services/profile';
 
-export type Delivery = { imagen?: string; enlace?: string };
-type Props = {
-  parte?: string; existing?: {id: string; entrega: Delivery};
-  comercio: string; centavos: number; concepto: string; tipo: 'qr' | 'enlace';
-  onEdit: () => void; onReset: () => void;
-};
+export type Delivery = {imagen?:string; enlace?:string};
 
-export default function PaymentRequest({ parte, existing, comercio, centavos, concepto, tipo, onEdit, onReset }: Props) {
-  const attempt = useRef<string | null>(existing?.id ?? null);
-  const confirmed = useContext(ConfirmedPayments);
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<Delivery | undefined>(existing?.entrega);
-  const [message, setMessage] = useState('');
-  const [uncertain, setUncertain] = useState(false);
-
-  async function generate() {
-    if (!supabase || busy || result || uncertain) return;
-    setBusy(true);
-    setMessage('');
-    try {
-      attempt.current ??= randomUUID();
-      const {data, error} = await supabase.functions.invoke('crear-cobro', {
-        body: { parte, intento: attempt.current, comercio, centavos, concepto, tipo },
-      });
-      if (error) {
-        const code = (await error.context?.json?.())?.error;
-        if (code === 'codi_inactivo') {
-          attempt.current = null;
-          return setMessage('Pey rechazó la solicitud. Vincula una cuenta CoDi activa a tu API key antes de volver a intentar.');
-        }
-        if (code === 'pendiente') return setMessage('Falta activar Pey para este negocio. Revisa la CLABE y la configuración de la cuenta receptora.');
-        if (code === 'sesion' || code === 'comercio') return setMessage('Revisa tu sesión y el negocio seleccionado.');
-        if (code === 'parte') return setMessage('Esta parte ya no está disponible. Vuelve a la cuenta para ver su estado.');
-        if (code === 'datos') return setMessage('Revisa el importe y el concepto.');
-        throw error;
-      }
-      if (!(tipo === 'qr' ? data?.imagen : data?.enlace)) throw Error();
-      setResult(data);
-    } catch {
-      setUncertain(true);
-      setMessage('No se pudo confirmar la solicitud. Revisa Pey antes de repetir este cobro. Referencia ' + attempt.current);
-    } finally {
-      setBusy(false);
+// Only the isolated practice view encodes a local string. Real QRs are Pey PNGs.
+function PracticeQr({value}:{value:string}) {
+  const {size,path}=useMemo(()=>{
+    const qr=qrcode(0,'M');
+    qr.addData(value);
+    qr.make();
+    const size=qr.getModuleCount();
+    let path='';
+    for(let y=0;y<size;y++) for(let x=0;x<size;x++){
+      if(qr.isDark(y,x)) path+='M'+x+' '+y+'h1v1h-1Z';
     }
-  }
-
-  if (attempt.current && confirmed.has(attempt.current)) return (
-    <View style={s.container}>
-      <Text accessibilityRole="alert" style={s.text}>¡Pago Recibido! · CoDi confirmado</Text>
-      <Pressable accessibilityRole="button" style={s.button} onPress={onReset}>
-        <Text style={s.action}>{parte ? 'Volver a la cuenta' : 'Nuevo cobro'}</Text>
-      </Pressable>
-    </View>
-  );
-
-  return <View style={s.container}>
-    {result?.imagen && <Image accessibilityLabel="QR CoDi para escanear con la app bancaria"
-      resizeMode="contain" style={s.qr} source={{uri: 'data:image/png;base64,' + result.imagen}} />}
-    {result?.enlace && <>
-      <Text selectable style={s.text}>{result.enlace}</Text>
-      <Pressable accessibilityRole="button" style={s.button} onPress={() =>
-        Share.share({message: result.enlace!}).catch(() => setMessage('Selecciona el enlace para copiarlo.'))}>
-        <Text style={s.action}>Compartir enlace</Text>
-      </Pressable>
-    </>}
-    {!!message && <Text accessibilityRole="alert" style={s.text}>{message}</Text>}
-    {result ? <Text style={s.text}>Solicitud generada. Pago sin confirmar.</Text> :
-      !uncertain && <>
-        <Text style={s.text}>Al continuar generarás una solicitud real en Pey. Verifica el importe antes de enviarla.</Text>
-        <Pressable accessibilityRole="button" style={s.button} disabled={busy} onPress={generate}>
-          <Text style={s.action}>{busy ? 'Generando…' : tipo === 'qr' ? 'Generar QR CoDi' : 'Crear enlace de pago'}</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" style={s.alt} disabled={busy} onPress={onEdit}>
-          <Text style={s.text}>{parte ? 'Volver a la cuenta' : 'Editar cobro'}</Text>
-        </Pressable>
-      </>}
-    {!busy && (!parte || result || uncertain) && <Pressable accessibilityRole="button" style={s.alt} onPress={onReset}>
-      <Text style={s.text}>{parte ? 'Volver a la cuenta' : 'Nuevo cobro'}</Text>
-    </Pressable>}
-  </View>;
+    return {size,path};
+  },[value]);
+  return <Svg width="100%" height="100%" viewBox={'0 0 '+size+' '+size} accessibilityLabel="QR de simulación sin valor bancario">
+    <Path d={path} fill="#000000"/>
+  </Svg>;
 }
 
-const s = StyleSheet.create({
-  container: {gap: 14, alignItems: 'stretch'},
-  qr: {width: '100%', maxWidth: 350, alignSelf: 'center', aspectRatio: 1},
-  button: {padding: 17, borderRadius: 18, backgroundColor: colors.primary},
-  action: {fontSize: 18, fontWeight: '700', textAlign: 'center', color: colors.background},
-  alt: {borderWidth: 1, borderColor: colors.primary, borderRadius: 18, padding: 15},
-  text: {fontSize: 17, textAlign: 'center', color: colors.text},
+type Props={shop?:Profile; ticket:Ticket; flow:ReturnType<typeof useIndividual>; onNew:()=>void; onBack:()=>void; divided?:boolean};
+export default function PaymentRequest({shop,ticket,flow,onNew,onBack,divided}:Props) {
+  const [now,setNow]=useState(Date.now);
+  const [broken,setBroken]=useState(false);
+  const real=!!shop;
+  const paid=ticket.estado==='confirmada'||flow.paid;
+  const generating=ticket.estado==='generando';
+  const expired=ticket.estado==='expirada'||(ticket.estado==='pendiente' && !!ticket.deadline && now>=ticket.deadline);
+  const pending=ticket.estado==='pendiente' && !expired && !paid;
+  const display=pending && visibleQr(ticket,now) && !broken && !flow.offline;
+  useEffect(()=>{
+    if(!pending) return;
+    const timer=setInterval(()=>setNow(Date.now()),1000);
+    return ()=>clearInterval(timer);
+  },[pending]);
+  const title=paid?'Pago recibido':generating?'Generando QR…':expired?'QR vencido':
+    ticket.estado==='cancelada'?'Solicitud rechazada':ticket.estado==='en_revision'?'En revisión':
+    pending?'Esperando pago':'Resultado desconocido';
+  return <>
+    <Header title={title} onBack={generating?undefined:onBack}/>
+    <Text style={s.center}>{shop?.nombre || 'Práctica local'}</Text>
+    <Text style={s.amount} adjustsFontSizeToFit numberOfLines={1}>
+      {displayAmount((ticket.centavos/100).toFixed(2),true)}
+    </Text>
+    {!!ticket.concepto && <Text style={s.center}>{ticket.concepto}</Text>}
+    {!real && <Notice kind="pending" message="Simulación · Sin dinero real. Este código no permite pagar."/>}
+    {shop?.es_demo && <Notice kind="pending" message="Demo · Dinero real para la cuenta de prueba de Pey. Sin devolución."/>}
+    {generating && <ActivityIndicator color={colors.primary}/>}
+    {display && <View style={s.frame}>
+      <View style={s.square}>
+        {real ? <Image resizeMode="contain" style={s.image} onError={()=>setBroken(true)}
+          accessibilityLabel="QR CoDi para escanear" source={{uri:'data:image/png;base64,'+ticket.imagen}}/>
+          : <PracticeQr value={ticket.imagen!}/>}
+      </View>
+    </View>}
+    {display && real && <Text style={s.center}>Escanea el QR desde tu app bancaria compatible con CoDi</Text>}
+    {!generating && <Text selectable style={s.reference}>Referencia · {ticket.referencia || ticket.id}</Text>}
+    {paid ? <Text style={s.success}>{ticket.liquidada?'✓ Cuenta liquidada':'✓ Pago verificado'}</Text> :
+      !generating && <>
+        {flow.offline ? <Notice message="Aún no pudimos confirmar el pago. Revisa tu conexión"/> :
+          ticket.actividad ? <Notice kind="pending" message="Pey reportó actividad. Esperamos la confirmación verificada."/> :
+          expired ? <Notice kind="pending" message="Este código ya no se muestra. Verifica el estado antes de repetir la venta."/> :
+          !display && <Notice kind="pending" message="No vuelvas a cobrar esta venta hasta revisar su estado."/>}
+        {!!flow.warning && <Notice message={flow.warning}/>}
+        {real && ticket.estado!=='cancelada' && <Action title={flow.checking?'Consultando…':'Consultar estado'}
+          disabled={flow.checking} secondary={display} onPress={flow.consult}/>}
+        {!real && display && <Action title="Simular pago de prueba" onPress={flow.simulate}/>}
+      </>}
+    {paid && !!ticket.saldo && <Text style={s.center}>Faltan {displayAmount((ticket.saldo/100).toFixed(2),true)}</Text>}
+    {divided && !generating && <Action title="Volver a la cuenta" secondary={!paid} onPress={onBack}/>}
+    {!generating && <Action title="Nuevo cobro" secondary={divided || !paid} onPress={onNew}/>}
+  </>;
+}
+
+const s=StyleSheet.create({
+  center:{color:colors.text,fontSize:16,textAlign:'center'},
+  amount:{color:colors.text,fontSize:44,textAlign:'center',fontWeight:'700'},
+  reference:{fontSize:14,color:colors.secondary,textAlign:'center'},
+  success:{color:colors.confirmed,fontSize:18,textAlign:'center',fontWeight:'600'},
+  frame:{backgroundColor:'#FFFFFF',alignSelf:'center',width:'100%',maxWidth:400,padding:'8%'},
+  square:{aspectRatio:1,width:'100%'},
+  image:{width:'100%',height:'100%'},
 });

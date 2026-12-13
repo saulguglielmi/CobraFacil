@@ -60,7 +60,7 @@ export function pesos(cents: number) {
 
 export function reportText(name: string, report: DayReport) {
   return [
-    report.demo ? 'DEMOSTRACIÓN · Sin valor comercial' : 'Corte del día · CobraFácil',
+    report.demo ? 'DEMOSTRACIÓN · Sin valor comercial' : 'Corte del día · cobrafácil',
     name,
     shortDate(report.fecha) + ' · Ciudad de México',
     'Total recibido: ' + pesos(report.efectivo + report.codi) + ' MXN',

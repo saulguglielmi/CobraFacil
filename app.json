@@ -1,12 +1,12 @@
 {
   "expo": {
-    "name": "CobraFácil",
+    "name": "cobrafácil",
     "slug": "cobra-facil",
     "version": "0.1.0",
     "platforms": [
       "android",
       "ios"
     ],
-    "backgroundColor": "#F3E8FF"
+    "backgroundColor": "#FFFFFF"
   }
 }

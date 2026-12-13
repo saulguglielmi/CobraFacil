@@ -96,3 +96,14 @@ Deno.test("No acredita estados parciales, tarjetas, fracciones o importes invál
 Deno.test("Referencia aún desconocida permite reintento", async () => {
   if ((await run(qr, "unknown")).status !== 503) throw Error();
 });
+
+Deno.test("Conserva el contexto de QR firmado para validar destino y entorno",async()=>{
+  const id=crypto.randomUUID();
+  const meta={solicitud:id,comercio:shop,entorno:"demo",moneda:"MXN"};
+  const result=await run({...qr,metadata:{externalMetadata:meta}});
+  const context=result.body?.contexto as Record<string,unknown>;
+  if(context.comercio!==shop || context.entorno!=="demo" || context.moneda!=="MXN" ||
+    result.body?.solicitud_externa!==id) throw Error();
+  const invalid=await run({...qr,currency:"USD",metadata:{externalMetadata:meta}});
+  if((invalid.body?.contexto as Record<string,unknown>).moneda==="MXN") throw Error();
+});

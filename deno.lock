@@ -11,11 +11,15 @@
   "workspace": {
     "packageJson": {
       "dependencies": [
+        "npm:@expo/ngrok@^4.1.0",
         "npm:@supabase/supabase-js@^2.120.0",
         "npm:@types/react@~19.1.10",
         "npm:expo-crypto@~15.0.9",
         "npm:expo-secure-store@~15.0.8",
         "npm:expo@54.0",
+        "npm:qrcode-generator@^2.0.4",
+        "npm:react-native-safe-area-context@5.6",
+        "npm:react-native-svg@^15.12.1",
         "npm:react-native-url-polyfill@2",
         "npm:react-native@0.81.5",
         "npm:react@19.1.0",

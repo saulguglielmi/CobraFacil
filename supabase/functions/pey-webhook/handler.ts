@@ -44,14 +44,20 @@ export async function receive(
   if (!event || !identifier(event.type)) return reply(400);
 
   let reference, transaction, amount, external;
+  let contexto: Record<string, unknown> = {};
   if (event.type === "codi.qr.payment_received") {
     reference = event.codiQrId;
     transaction = event.transactionId;
     amount = cents(event.amount);
     const metadata = event.metadata as {
-      externalMetadata?: { solicitud?: unknown };
+      externalMetadata?: Record<string, unknown>;
     } | undefined;
-    external = metadata?.externalMetadata?.solicitud;
+    const meta = metadata?.externalMetadata;
+    external = meta?.solicitud;
+    contexto = {
+      comercio: meta?.comercio, entorno: meta?.entorno,
+      moneda: event.currency != null && event.currency !== "MXN" ? "invalida" : meta?.moneda,
+    };
   } else if (event.type === "payment_link.status_updated") {
     if (event.status !== "PAID") return reply(204);
     if (
@@ -75,7 +81,7 @@ export async function receive(
   if (!key) return reply(503);
   try {
     const saved = await send(
-      env("SUPABASE_URL") + "/rest/v1/rpc/confirmar_pey",
+      env("SUPABASE_URL") + "/rest/v1/rpc/conciliar_codi",
       {
         method: "POST",
         signal: AbortSignal.timeout(10000),
@@ -90,6 +96,7 @@ export async function receive(
           referencia: reference,
           transaccion_id: transaction,
           importe: amount,
+          contexto,
           solicitud_externa: external ?? null,
         }),
       },

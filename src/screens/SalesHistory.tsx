@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import type {Ticket} from '../services/individual';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   AppState,
   Pressable,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   Share,
   StatusBar,
@@ -54,17 +55,18 @@ function Action({ title, onPress, selected, disabled }: {
       onPress={onPress}
       style={({ pressed }) => [s.action, selected && s.selected, (disabled || pressed) && s.dim]}
     >
-      <Text style={[s.actionText, selected && s.light]}>{title}</Text>
+      <Text style={[s.actionText, selected && {color:colors.background}]}>{title}</Text>
     </Pressable>
   );
 }
 
-function BillRow({ bill, daily, expanded, toggle, resume }: {
+function BillRow({ bill, daily, expanded, toggle, resume, onIndividual }: {
   bill: HistoryBill;
   daily: boolean;
   expanded: boolean;
   toggle: () => void;
   resume: () => void;
+  onIndividual: (ticket:Ticket)=>void;
 }) {
   const methods = [
     ...new Set(bill.pagos.filter((p) => p.valido).map((p) => p.metodo === 'codi' ? 'CoDi' : 'Efectivo')),
@@ -82,7 +84,8 @@ function BillRow({ bill, daily, expanded, toggle, resume }: {
           <Text style={s.heading}>{pesos(bill.total)}</Text>
         </View>
         <Text style={s.body}>{bill.actividad} · #{bill.id.slice(0, 8)}</Text>
-        <Text style={s.status}>{states[bill.estado]}{methods.length ? ' · ' + methods.join(' + ') : ''}</Text>
+        <Text style={[s.status, {color:bill.estado==='liquidada'?colors.confirmed:bill.estado==='en_revision'?colors.error:colors.pending}]}>
+          {bill.estado==='liquidada'?'✓ ':bill.estado==='en_revision'?'! ':'◷ '}{states[bill.estado]}{methods.length ? ' · ' + methods.join(' + ') : ''}</Text>
         <Text style={s.body}>Recibido {pesos(bill.recibido)} · Pendiente {pesos(bill.pendiente)}</Text>
         {daily && bill.del_dia !== bill.recibido && (
           <Text style={s.body}>Recibido ese día {pesos(bill.del_dia)}</Text>
@@ -118,6 +121,11 @@ function BillRow({ bill, daily, expanded, toggle, resume }: {
               {item.referencia && <Text selectable style={s.reference}>Pey · {item.referencia}</Text>}
             </View>
           ))}
+          {!bill.retomable && bill.solicitudes.filter(item=>['pendiente','en_revision'].includes(item.estado)).map(item=>
+            <Action key={item.id} title="Consultar solicitud" onPress={()=>onIndividual({
+              id:item.id,concepto:bill.concepto,centavos:item.importe,estado:'incierta',
+              referencia:item.referencia,demo:false,
+            })}/>)}
           {bill.retomable && <Action title='Retomar cuenta' selected onPress={resume} />}
         </View>
       )}
@@ -125,9 +133,9 @@ function BillRow({ bill, daily, expanded, toggle, resume }: {
   );
 }
 
-export default function SalesHistory({ shop, onBack }: { shop: Profile; onBack: () => void }) {
+export default function SalesHistory({ shop, onBack, pending=false, navigation, onIndividual }: { onIndividual:(ticket:Ticket)=>void; pending?:boolean; navigation?:ReactNode; shop: Profile; onBack: () => void }) {
   const [date, setDate] = useState<string | null>(null);
-  const [view, setView] = useState<HistoryView>('dia');
+  const [view, setView] = useState<HistoryView>(pending?'abiertas':'dia');
   const [filter, setFilter] = useState('todos');
   const [search, setSearch] = useState('');
   const [term, setTerm] = useState('');
@@ -159,6 +167,13 @@ export default function SalesHistory({ shop, onBack }: { shop: Profile; onBack: 
     let active = true;
     setLoading(true);
     setError('');
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      active = false;
+      controller.abort();
+      setLoading(false);
+      setError('La consulta está tardando. Revisa tu conexión e intenta de nuevo.');
+    }, 18000);
     supabase.rpc('historial_comercial', {
       negocio: shop.id,
       fecha: date,
@@ -166,9 +181,10 @@ export default function SalesHistory({ shop, onBack }: { shop: Profile; onBack: 
       filtro: filter,
       buscar: term,
       pagina: page,
-    })
+    }).abortSignal(controller.signal)
       .then(({ data, error }) => {
         if (!active) return;
+        clearTimeout(timer);
         setLoading(false);
         if (error || !data || data.demo !== shop.es_demo) {
           setReport(undefined);
@@ -184,6 +200,8 @@ export default function SalesHistory({ shop, onBack }: { shop: Profile; onBack: 
       });
     return () => {
       active = false;
+      clearTimeout(timer);
+      controller.abort();
     };
   }, [date, view, filter, term, page, shop.id, shop.es_demo, refresh, resume, queryKey]);
 
@@ -226,7 +244,7 @@ export default function SalesHistory({ shop, onBack }: { shop: Profile; onBack: 
         initial=''
         concept=''
         resumeId={resume}
-        onExit={() => setResume('')}
+        onExit={fresh => {setResume(''); if(fresh) onBack();}}
       />
     );
   }
@@ -241,7 +259,7 @@ export default function SalesHistory({ shop, onBack }: { shop: Profile; onBack: 
           <Text style={s.heading}>{shop.nombre}</Text>
           <Action title='Volver a cobrar' onPress={onBack} />
         </View>
-        <Text accessibilityRole='header' style={s.title}>Corte del día</Text>
+        <Text accessibilityRole='header' style={s.title}>{pending?'Pendientes':'Movimientos'}</Text>
         {shop.es_demo && (
           <Text style={s.status}>
             Demo de Pey · Separada de tus ventas. Las simulaciones locales no se guardan.
@@ -253,7 +271,7 @@ export default function SalesHistory({ shop, onBack }: { shop: Profile; onBack: 
             <Action title='Reintentar' onPress={reload} />
           </>
         )}
-        {report && (
+        {report && !pending && (
           <>
             <View style={s.row}>
               <Action
@@ -317,7 +335,9 @@ export default function SalesHistory({ shop, onBack }: { shop: Profile; onBack: 
             </Pressable>
           </>
         )}
-        <Text accessibilityRole='header' style={s.title}>Historial de ventas</Text>
+        {pending && report && <Text style={s.heading}>Por cobrar ahora · {pesos(report.por_cobrar)}</Text>}
+        {!pending && <>
+        <Text accessibilityRole='header' style={s.heading}>Historial de ventas</Text>
         <View style={s.row}>
           {(Object.keys(views) as HistoryView[]).map((v) => (
             <Action
@@ -332,6 +352,7 @@ export default function SalesHistory({ shop, onBack }: { shop: Profile; onBack: 
             />
           ))}
         </View>
+        </>}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
           {Object.entries(filters).filter(([key]) =>
             view !== 'abiertas' || !['liquidada', 'cancelada', 'expirada'].includes(key)
@@ -397,6 +418,7 @@ export default function SalesHistory({ shop, onBack }: { shop: Profile; onBack: 
                 daily={view === 'dia'}
                 expanded={expanded === bill.id}
                 toggle={() => setExpanded(expanded === bill.id ? '' : bill.id)}
+                onIndividual={onIndividual}
                 resume={() => setResume(bill.id)}
               />
             ))}
@@ -414,13 +436,14 @@ export default function SalesHistory({ shop, onBack }: { shop: Profile; onBack: 
           </>
         )}
       </ScrollView>
+      {navigation}
     </SafeAreaView>
   );
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background, paddingTop: StatusBar.currentHeight },
-  container: { width: '100%', maxWidth: 540, alignSelf: 'center', padding: 16, paddingBottom: 56, gap: 12 },
+  page: { flex: 1, backgroundColor: colors.background },
+  container: { width: '100%', maxWidth: 540, alignSelf: 'center', padding: 20, paddingBottom: 24, gap: 16 },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -430,14 +453,14 @@ const s = StyleSheet.create({
   },
   chips: { gap: 8 },
   stack: { gap: 10 },
-  title: { fontSize: 26, color: colors.secondary, fontWeight: '900' },
+  title: { fontSize: 26, color: colors.secondary, fontWeight: '700' },
   heading: { fontSize: 17, color: colors.text, fontWeight: '700', flexShrink: 1 },
   body: { fontSize: 16, color: colors.text, lineHeight: 22 },
   reference: { fontSize: 14, color: colors.secondary, lineHeight: 20 },
   status: { fontSize: 16, fontWeight: '700', color: colors.primary },
   action: {
-    borderRadius: 14,
-    borderColor: colors.primary,
+    borderRadius: 12,
+    borderColor: colors.outline,
     borderWidth: 1,
     padding: 10,
     minHeight: 48,
@@ -447,16 +470,16 @@ const s = StyleSheet.create({
   selected: { backgroundColor: colors.primary },
   dim: { opacity: 0.5 },
   actionText: { fontSize: 16, fontWeight: '700', textAlign: 'center', color: colors.primary },
-  panel: { backgroundColor: colors.secondary, borderRadius: 22, padding: 18, gap: 14 },
-  light: { color: colors.background, fontSize: 16, fontWeight: '600' },
-  amount: { color: colors.background, fontSize: 40, fontWeight: '900' },
-  bill: { borderWidth: 1, borderColor: colors.primary, borderRadius: 18, padding: 16, gap: 10 },
-  detail: { borderTopWidth: 1, borderColor: colors.accent, paddingTop: 10, gap: 6 },
+  panel: { backgroundColor: colors.surface, borderRadius: 12, padding: 18, gap: 14 },
+  light: { color: colors.text, fontSize: 16, fontWeight: '600' },
+  amount: { color: colors.text, fontSize: 40, fontWeight: '700' },
+  bill: { borderBottomWidth: 1, borderColor: colors.divider, paddingVertical: 16, gap: 10 },
+  detail: { borderTopWidth: 1, borderColor: colors.divider, paddingTop: 10, gap: 6 },
   input: {
     minHeight: 50,
-    borderColor: colors.primary,
+    borderColor: colors.outline,
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: 12,
     flex: 1,
     paddingHorizontal: 12,
     color: colors.text,

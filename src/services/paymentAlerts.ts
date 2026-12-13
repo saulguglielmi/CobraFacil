@@ -8,12 +8,15 @@ export const ConfirmedPayments = createContext<ReadonlySet<string>>(new Set());
 
 type State = { confirmed: Set<string>; receipt?: Receipt; dismiss?: () => void };
 
-export function usePaymentAlerts(client: SupabaseClient, userId: string) {
+export function usePaymentAlerts(client: SupabaseClient, userId: string, shopId: string) {
   const [state, setState] = useState<State>(() => ({ confirmed: new Set() }));
 
   useEffect(() => {
-    const storageKey = 'pagos-vistos-' + userId;
-    const ready = SecureStore.getItemAsync(storageKey).catch(() => null).then(createInbox);
+    const legacyKey = 'pagos-vistos-' + userId;
+    const storageKey = legacyKey + '-' + shopId;
+    const ready = SecureStore.getItemAsync(storageKey)
+      .then(value => value ?? SecureStore.getItemAsync(legacyKey))
+      .catch(() => null).then(createInbox);
     let active = true;
     let foreground = AppState.currentState === 'active';
     let writing = Promise.resolve();
@@ -24,6 +27,7 @@ export function usePaymentAlerts(client: SupabaseClient, userId: string) {
       const query = client.from('pagos')
         .select('id,solicitud_id,importe_centavos,registrado_en,cuentas!inner(es_demo,comercios!inner(nombre,propietario_id))')
         .eq('cuentas.comercios.propietario_id', userId)
+        .eq('cuentas.comercio_id', shopId)
         .eq('metodo', 'codi').not('webhook_validado_en', 'is', null)
         .is('incidencia', null).order('registrado_en', {ascending: false}).order('id');
       const recent = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -44,7 +48,7 @@ export function usePaymentAlerts(client: SupabaseClient, userId: string) {
       show(inbox.receive(data.reverse()));
     }
 
-    const channel = client.channel('pagos-' + userId)
+    const channel = client.channel('pagos-' + userId + '-' + shopId)
       .on('postgres_changes', {event: 'INSERT', schema: 'public', table: 'pagos'},
         ({new: payment}) => { if (payment.id) void refresh(payment.id); })
       .subscribe(status => { if (status === 'SUBSCRIBED') void refresh(); });
@@ -61,7 +65,7 @@ export function usePaymentAlerts(client: SupabaseClient, userId: string) {
       subscription.remove();
       void client.removeChannel(channel);
     };
-  }, [client, userId]);
+  }, [client, userId, shopId]);
 
   return state;
 }

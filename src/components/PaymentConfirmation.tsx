@@ -1,4 +1,4 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, ScrollView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { displayAmount } from '../services/amount';
 import type { Receipt } from '../services/paymentInbox';
 import { colors } from '../theme/colors';
@@ -9,8 +9,8 @@ export function PaymentConfirmation({ receipt, dismiss }: {receipt: Receipt; dis
   return (
     <Modal transparent visible animationType="fade" onRequestClose={dismiss}>
       <View style={s.overlay}>
-        <View style={s.card}>
-          <Text accessibilityRole="alert" style={s.title}>¡Pago Recibido!</Text>
+        <ScrollView style={{maxHeight:'90%',flexGrow:0}} contentContainerStyle={s.card}>
+          <Text accessibilityRole="alert" style={s.title}>✓ Pago recibido</Text>
           <Text style={s.body}>{receipt.cuentas.comercios.nombre}</Text>
           <Text adjustsFontSizeToFit numberOfLines={1} style={s.amount}>{amount} MXN</Text>
           <Text style={s.body}>CoDi · {when}</Text>
@@ -19,7 +19,7 @@ export function PaymentConfirmation({ receipt, dismiss }: {receipt: Receipt; dis
           <Pressable accessibilityRole="button" style={s.button} onPress={dismiss}>
             <Text style={s.action}>Entendido</Text>
           </Pressable>
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -27,11 +27,11 @@ export function PaymentConfirmation({ receipt, dismiss }: {receipt: Receipt; dis
 
 const s = StyleSheet.create({
   overlay: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: colors.secondary + 'CC'},
-  card: {width: '100%', maxWidth: 420, padding: 22, backgroundColor: colors.background, borderRadius: 24, gap: 12},
-  title: {textAlign: 'center', fontSize: 26, fontWeight: '800', color: colors.secondary},
+  card: {width: '100%', maxWidth: 420, padding: 22, backgroundColor: colors.background, borderRadius: 12, gap: 12},
+  title: {textAlign: 'center', fontSize: 26, fontWeight: '800', color: colors.confirmed},
   amount: {textAlign: 'center', fontSize: 36, fontWeight: '800', color: colors.primary},
   body: {textAlign: 'center', fontSize: 17, color: colors.text},
   demo: {textAlign: 'center', fontSize: 16, lineHeight: 22, color: colors.primary},
-  button: {borderRadius: 16, padding: 16, backgroundColor: colors.primary},
+  button: {borderRadius: 12, padding: 16, backgroundColor: colors.primary},
   action: {textAlign: 'center', fontSize: 18, fontWeight: '700', color: colors.background},
 });

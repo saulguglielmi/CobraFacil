@@ -1,23 +1,27 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StatusBar,
-  StyleSheet, Text, TextInput, type TextInputProps, View,
+  Alert, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StatusBar,
+  StyleSheet, Text, View,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {Action, Field, Header, MenuRow, Notice} from '../components/Controls';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { validateProfile, type Profile } from '../services/profile';
 import { colors } from '../theme/colors';
 import { ConfirmedPayments, usePaymentAlerts } from '../services/paymentAlerts';
 import { PaymentConfirmation } from '../components/PaymentConfirmation';
 import QuickCharge from './QuickCharge';
+import { shopScreen } from '../services/access';
+import { emailRedirectTo } from '../services/supabase';
 
-function Page({ title, children }: { title: string; children: ReactNode }) {
+function Page({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <SafeAreaView style={s.page}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
       <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
-          <Text style={s.brand}>CobraFácil</Text>
-          <Text accessibilityRole="header" style={s.title}>{title}</Text>
+          <Text style={s.brand}>cobrafácil</Text>
+          {title && <Header title={title}/>}
           {children}
         </ScrollView>
       </KeyboardAvoidingView>
@@ -25,32 +29,26 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Field({ label, ...props }: TextInputProps & { label: string }) {
-  return <View>
-    <Text style={s.label}>{label}</Text>
-    <TextInput style={s.input} accessibilityLabel={label} {...props} />
-  </View>;
-}
-
-type ActionProps = { title: string; onPress: () => void; disabled?: boolean; secondary?: boolean };
-
-function Action({ title, onPress, disabled, secondary }: ActionProps) {
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [s.button, secondary && s.outline, (pressed || disabled) && s.active]}>
-    <Text style={[s.buttonText, secondary && s.secondary]}>{title}</Text>
-  </Pressable>;
-}
-
-function Notice({ message }: {message: string}) {
-  return message ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.notice}>{message}</Text> : null;
-}
-
 export function Login({client}: {client: SupabaseClient}) {
+  const [confirmEmail, setConfirmEmail] = useState('');
   const [signup, setSignup] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+
+  async function resend() {
+    setBusy(true);
+    try {
+      const {error} = await client.auth.resend({type: 'signup', email: confirmEmail, options: {emailRedirectTo}});
+      if (error) throw error;
+      setMessage('Revisa tu correo y abre el enlace más reciente. Después vuelve aquí para entrar.');
+    } catch {
+      setMessage('No pudimos reenviar el correo. Revisa tu conexión y espera un minuto antes de reintentar.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit() {
     const credentials = { email: email.trim(), password };
@@ -59,15 +57,21 @@ export function Login({client}: {client: SupabaseClient}) {
     setMessage('');
     try {
       const {data, error} = signup
-        ? await client.auth.signUp(credentials)
+        ? await client.auth.signUp({...credentials, options: {emailRedirectTo}})
         : await client.auth.signInWithPassword(credentials);
       if (error) {
-        if (error.code === 'email_not_confirmed') return setMessage('Confirma tu correo antes de iniciar sesión.');
+        if (error.code === 'email_not_confirmed') {
+          setConfirmEmail(credentials.email);
+          return setMessage('Confirma tu correo antes de iniciar sesión.');
+        }
+        if (error.status === 429) return setMessage('Demasiados intentos. Espera un minuto y vuelve a probar.');
+        if (!error.status || error.status >= 500) return setMessage('No pudimos conectar. Revisa tu red e intenta de nuevo.');
         if (error.code === 'weak_password') return setMessage('Elige una contraseña más larga y combina letras, números y símbolos.');
         return setMessage(signup ? 'No se pudo crear la cuenta. Revisa tus datos o intenta iniciar sesión.'
           : 'No se pudo iniciar sesión. Revisa tu correo, contraseña y conexión.');
       }
       if (signup && !data.session) {
+        setConfirmEmail(credentials.email);
         setSignup(false);
         setPassword('');
         setMessage('Revisa tu correo. Abre el enlace de confirmación y vuelve aquí para iniciar sesión.');
@@ -83,27 +87,31 @@ export function Login({client}: {client: SupabaseClient}) {
     <Field label="Correo electrónico" value={email} onChangeText={setEmail} editable={!busy}
       keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
     <Field label="Contraseña" value={password} onChangeText={setPassword} editable={!busy}
-      secureTextEntry autoComplete={signup ? 'new-password' : 'current-password'} />
-    <Notice message={message} />
+      secret autoComplete={signup ? 'new-password' : 'current-password'} />
+    <Notice message={message} kind={message.startsWith("Revisa tu correo") ? "pending" : "error"} />
+    {!signup && !!confirmEmail && confirmEmail === email.trim() &&
+      <Action secondary title="Reenviar confirmación" disabled={busy} onPress={resend} />}
     <Action title={busy ? 'Espera…' : signup ? 'Crear cuenta' : 'Entrar'} disabled={busy} onPress={submit} />
-    <Action secondary title={signup ? 'Ya tengo cuenta' : 'Crear una cuenta'} disabled={busy}
+    <Action secondary title={signup ? 'Ya tengo cuenta' : 'Crear cuenta'} disabled={busy}
       onPress={() => { setSignup(!signup); setPassword(''); setMessage(''); }} />
   </Page>;
 }
 
 const columns = 'id,nombre,giro,clabe,es_demo';
 
-export function Account({client, userId}: {client: SupabaseClient; userId: string}) {
-  const {confirmed, receipt, dismiss} = usePaymentAlerts(client, userId);
+type AccountProps = {client: SupabaseClient; userId: string};
+
+function ActiveShop({client, userId, shop, onProfile}: AccountProps & {shop: Profile; onProfile: () => void}) {
+  const {confirmed, receipt, dismiss} = usePaymentAlerts(client, userId, shop.id);
   return (
     <ConfirmedPayments.Provider value={confirmed}>
-      <BusinessScreens client={client} userId={userId} />
+      <QuickCharge shop={shop} onProfile={onProfile} />
       {receipt && dismiss && <PaymentConfirmation receipt={receipt} dismiss={dismiss} />}
     </ConfirmedPayments.Provider>
   );
 }
 
-function BusinessScreens({client, userId}: {client: SupabaseClient; userId: string}) {
+export function Account({client, userId}: AccountProps) {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [current, setCurrent] = useState<Profile>();
   const [screen, setScreen] = useState<'loading' | 'failed' | 'choose' | 'edit' | 'charge'>('loading');
@@ -113,21 +121,30 @@ function BusinessScreens({client, userId}: {client: SupabaseClient; userId: stri
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      active = false;
+      controller.abort();
+      setScreen('failed');
+    }, 18000);
     async function load() {
       try {
         const {data, error} = await client.from('comercios').select(columns)
-          .eq('propietario_id', userId).order('creado_en');
+          .eq('propietario_id', userId).order('creado_en').abortSignal(controller.signal);
         if (!active) return;
         if (error) throw error;
         setProfiles(data);
-        setCurrent(data[0]);
-        setScreen(data.length > 1 ? 'choose' : data.length ? 'charge' : 'edit');
+        const next = shopScreen(data);
+        setCurrent(next === 'charge' ? data[0] : undefined);
+        setScreen(next);
       } catch {
         if (active) setScreen('failed');
+      } finally {
+        clearTimeout(timer);
       }
     }
     void load();
-    return () => { active = false; };
+    return () => { active = false; clearTimeout(timer); controller.abort(); };
   }, [attempt, client, userId]);
 
   async function logout() {
@@ -143,45 +160,70 @@ function BusinessScreens({client, userId}: {client: SupabaseClient; userId: stri
   }
 
   if (screen === 'charge' && current) return (
-    <QuickCharge key={current.id} shop={current} onProfile={() => setScreen('edit')} />
+    <ActiveShop key={current.id} client={client} userId={userId} shop={current} onProfile={() => setScreen('edit')} />
   );
-  return <Page title={screen === 'choose' ? 'Elige tu negocio' : 'Mi negocio'}>
+  const switchShop = profiles.length > 1 ? () => { setCurrent(undefined); setMessage(''); setScreen('choose'); } : undefined;
+  return <Page title={screen === 'choose' ? 'Elige tu negocio' : screen === 'edit' ? undefined : 'Mi negocio'}>
     {screen === 'loading' && <Text style={s.label}>Cargando perfil…</Text>}
     {screen === 'failed' && <>
       <Notice message="No se pudo consultar tu negocio. Revisa la conexión e inténtalo otra vez." />
       <Action title="Reintentar" disabled={busy} onPress={() => { setScreen('loading'); setAttempt(attempt + 1); }} />
     </>}
-    {screen === 'choose' && profiles.map(profile =>
-      <Action key={profile.id} title={profile.nombre} disabled={busy}
+    {screen === 'choose' && profiles.slice().sort((a,b)=>Number(a.es_demo)-Number(b.es_demo)).map(profile =>
+      <MenuRow key={profile.id} title={profile.es_demo ? 'cobrafácil · Demo' : profile.nombre} badge={profile.es_demo?'Prueba':undefined} disabled={busy}
         onPress={() => { setCurrent(profile); setScreen('charge'); }} />)}
     {screen === 'edit' && current?.es_demo && <>
-      <Text style={s.notice}>CobraFácil Demo · Cuenta de prueba de Pey. Los pagos son reales y no se devuelven.</Text>
+      <Header title="Mi negocio" onBack={()=>setScreen('charge')}/>
+      <Text style={s.title}>{current.nombre}</Text>
+      <Notice kind="pending" message="Demo de Pey · Los pagos son reales y no se devuelven."/>
       <Action title="Volver a la demo" onPress={() => setScreen('charge')} />
     </>}
-    {screen === 'edit' && !current?.es_demo && <ProfileForm client={client} userId={userId} profile={current}
-      busy={busy} setBusy={setBusy} onDone={profile => {
+    {screen === 'edit' && !current && <Text style={s.notice}>Aún no tienes un negocio. Registra el tuyo para comenzar. Puedes agregar la cuenta bancaria después.</Text>}
+    {screen === 'edit' && !current?.es_demo && <ProfileForm logout={logout} switchShop={switchShop} client={client} userId={userId} profile={current}
+      busy={busy} setBusy={setBusy} onReload={() => { setScreen('loading'); setAttempt(n => n + 1); }} onDone={profile => {
         setCurrent(profile);
-        setProfiles(list => list.map(item => item.id === profile.id ? profile : item));
+        setProfiles(list => list.some(item => item.id === profile.id)
+          ? list.map(item => item.id === profile.id ? profile : item) : [...list, profile]);
         setScreen('charge');
       }} />}
-    {profiles.length > 1 && screen === 'edit' &&
-      <Action secondary title="Cambiar de negocio" disabled={busy} onPress={() => setScreen('choose')} />}
+    {switchShop && screen === 'edit' && current?.es_demo &&
+      <MenuRow title="Cambiar de negocio" disabled={busy} onPress={switchShop} />}
     <Notice message={message} />
-    <Action secondary title="Cerrar sesión" disabled={busy} onPress={logout} />
+    {screen !== 'loading' && (screen !== 'edit' || current?.es_demo) && <MenuRow title="Cerrar sesión" disabled={busy} onPress={logout} />}
   </Page>;
 }
 
 type FormProps = {
+  logout: () => void; switchShop?: () => void;
   client: SupabaseClient; userId: string; profile?: Profile; busy: boolean;
-  setBusy: (value: boolean) => void; onDone: (profile: Profile) => void;
+  setBusy: (value: boolean) => void; onDone: (profile: Profile) => void; onReload: () => void;
 };
 
-function ProfileForm({client, userId, profile, busy, setBusy, onDone}: FormProps) {
+function ProfileForm({logout, switchShop, client, userId, profile, busy, setBusy, onDone, onReload}: FormProps) {
   const [name, setName] = useState(profile?.nombre ?? '');
   const [sector, setSector] = useState(profile?.giro ?? '');
   const [clabe, setClabe] = useState(profile?.clabe ?? '');
   const [message, setMessage] = useState('');
-  const [visible, setVisible] = useState(false);
+
+  const [checkSaved, setCheckSaved] = useState(false);
+
+  const dirty = name !== (profile?.nombre ?? '') || sector !== (profile?.giro ?? '') || clabe !== (profile?.clabe ?? '');
+  function leave(next: () => void) {
+    if (!dirty) return next();
+    Alert.alert('¿Descartar los cambios?', 'Los datos sin guardar se perderán.', [
+      {text:'Seguir editando',style:'cancel'},
+      {text:'Descartar',style:'destructive',onPress:next},
+    ]);
+  }
+  useEffect(()=>{
+    const sub = BackHandler.addEventListener('hardwareBackPress',()=>{
+      if (busy) return true;
+      if (!profile && !dirty) return false;
+      leave(()=>profile ? onDone(profile) : BackHandler.exitApp());
+      return true;
+    });
+    return ()=>sub.remove();
+  });
 
   async function save() {
     const problem = validateProfile(name, sector, clabe);
@@ -195,42 +237,49 @@ function ProfileForm({client, userId, profile, busy, setBusy, onDone}: FormProps
         ? table.update(values).eq('id', profile.id).eq('propietario_id', userId)
         : table.insert(values);
       const {data, error} = await query.select(columns).single();
-      if (error) throw error;
+      if (error) {
+        if (error.code?.startsWith('23') || error.code === '42501') {
+          return setMessage('No pudimos guardar el negocio. Revisa tus datos y los permisos de tu cuenta.');
+        }
+        throw error;
+      }
       onDone(data);
     } catch {
-      setMessage('No se pudo guardar el perfil. Revisa tu conexión e inténtalo de nuevo.');
+      setCheckSaved(true);
+      setMessage('No pudimos confirmar el guardado. Consulta tus negocios antes de repetir la operación.');
     } finally {
       setBusy(false);
     }
   }
 
   return <>
+    <Header title="Mi negocio" onBack={profile && !busy ? ()=>leave(()=>onDone(profile)) : undefined}/>
+    <Text style={s.title}>Datos del negocio</Text>
     <Field label="Nombre del negocio" value={name} onChangeText={setName} editable={!busy} />
     <Field label="Giro comercial" value={sector} onChangeText={setSector} editable={!busy} />
-    <Field label="CLABE para Pey (opcional)" keyboardType="number-pad" secureTextEntry={!visible}
-      value={clabe} onChangeText={setClabe} editable={!busy} autoComplete="off" />
-    <Action secondary title={visible ? 'Ocultar CLABE' : 'Mostrar CLABE'} onPress={() => setVisible(!visible)} />
-    <Text style={s.notice}>{clabe ? 'Guardar la CLABE no activa los cobros con Pey.' :
-      'Configuración bancaria pendiente. Puedes guardar el negocio y agregar los 18 dígitos después.'} La cuenta receptora debe estar configurada en Pey.</Text>
+    <View style={s.bank}>
+      <Text style={s.title}>Cuenta para recibir pagos</Text>
+      <Notice kind="pending" message={clabe ? 'Sin verificar' : 'Pendiente de configuración'}/>
+      <Field label="CLABE (opcional)" keyboardType="number-pad" secret maxLength={18}
+        value={clabe} onChangeText={setClabe} editable={!busy} autoComplete="off" />
+      <Text style={s.notice}>Guardar la CLABE no activa CoDi. Confirma el alta de tu cuenta receptora con quien administra Pey.</Text>
+    </View>
     <Notice message={message} />
-    <Action title={busy ? 'Espera…' : 'Guardar negocio'} disabled={busy} onPress={save} />
-    {profile && <Action secondary title="Volver sin guardar" disabled={busy} onPress={() => onDone(profile)} />}
+    {checkSaved ? <Action title="Consultar mis negocios" onPress={onReload} /> :
+      <Action title={busy ? 'Guardando…' : 'Guardar cambios'} disabled={busy} onPress={save} />}
+    <View>
+      {switchShop && <MenuRow title="Cambiar de negocio" disabled={busy} onPress={()=>leave(switchShop)}/>}
+      <MenuRow title="Cerrar sesión" disabled={busy} onPress={()=>leave(logout)}/>
+    </View>
   </>;
 }
 
 const s = StyleSheet.create({
-  page: {flex: 1, backgroundColor: colors.background, paddingTop: StatusBar.currentHeight},
-  body: {width: '100%', maxWidth: 500, alignSelf: 'center', padding: 22, gap: 16, flexGrow: 1, justifyContent: 'center'},
-  brand: {fontSize: 22, fontWeight: '900', color: colors.primary},
-  title: {fontSize: 32, fontWeight: '800', color: colors.secondary},
-  label: {fontSize: 17, fontWeight: '600', color: colors.text},
-  input: {marginTop: 6, minHeight: 54, borderWidth: 1, borderColor: colors.primary, borderRadius: 14,
-    paddingHorizontal: 14, fontSize: 18, color: colors.text},
-  button: {minHeight: 54, borderWidth: 2, borderRadius: 16, borderColor: colors.primary,
-    backgroundColor: colors.primary, justifyContent: 'center', padding: 10},
-  outline: {backgroundColor: colors.background},
-  active: {borderColor: colors.accent},
-  buttonText: {fontSize: 18, fontWeight: '700', color: colors.background, textAlign: 'center'},
-  secondary: {color: colors.secondary},
-  notice: {fontSize: 16, lineHeight: 23, color: colors.text},
+  page: {flex:1,backgroundColor:colors.background},
+  body: {width:'100%',maxWidth:500,alignSelf:'center',paddingHorizontal:20,paddingVertical:24,gap:16,flexGrow:1},
+  brand: {fontSize:24,fontWeight:'700',letterSpacing:-0.8,color:colors.primary},
+  title: {fontSize:18,fontWeight:'600',color:colors.text},
+  label: {fontSize:16,color:colors.text},
+  bank: {gap:16,borderTopWidth:1,borderColor:colors.divider,paddingTop:16},
+  notice: {fontSize:16,color:colors.secondary},
 });

@@ -1,175 +1,99 @@
 type Env = (name: string) => string | undefined;
-const uuid =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-function https(value: unknown): value is string {
-  if (typeof value !== "string" || !URL.canParse(value)) return false;
-  const url = new URL(value);
-  return url.protocol === "https:" && !url.username && !url.password;
-}
+const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+const reply = (body: unknown, status = 200) =>
+  Response.json(body, {status, headers: {'Cache-Control':'no-store'}});
+const fail = (error:string, status:number) => reply({error},status);
 
 export async function handle(req: Request, env: Env, send = fetch) {
-  const fail = (error: string, status: number) =>
-    Response.json({ error }, { status });
-  if (req.method !== "POST") return fail("metodo", 405);
-  const authorization = req.headers.get("Authorization");
-  if (!authorization?.startsWith("Bearer ")) return fail("sesion", 401);
-  const base = env("SUPABASE_URL");
-  const headers = { authorization, apikey: env("SUPABASE_ANON_KEY")! };
-  let reserved = false;
-  const service = env("SUPABASE_SERVICE_ROLE_KEY")!;
-  const db = (path: string, body: unknown, method = "POST") =>
-    send(base + "/rest/v1/" + path, {
-      method,
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(10000),
-      headers: {
-        apikey: service,
-        Authorization: "Bearer " + service,
-        "Content-Type": "application/json",
-        Prefer: "return=representation",
-      },
-    });
-  let requestPath = "";
-  try {
-    const auth = await send(base + "/auth/v1/user", { headers });
-    if (!auth.ok) return fail("sesion", 401);
-    const { id: propietario } = await auth.json();
-    const body = await req.json().catch(() => null);
-    const { intento, comercio, centavos, concepto, tipo, parte } = body ?? {};
-    if (
-      typeof comercio !== "string" || typeof intento !== "string" ||
-      (parte !== undefined &&
-        (typeof parte !== "string" || !uuid.test(parte))) ||
-      !uuid.test(comercio) || !uuid.test(intento) ||
-      !Number.isSafeInteger(centavos) || centavos < 1 ||
-      centavos > 99999999999 ||
-      typeof concepto !== "string" || concepto.length > 40 ||
-      (tipo !== "qr" && tipo !== "enlace")
-    ) return fail("datos", 400);
+  if (req.method !== 'POST') return fail('metodo',405);
+  const authorization = req.headers.get('Authorization');
+  if (!authorization?.startsWith('Bearer ')) return fail('sesion',401);
+  const body = await req.json().catch(()=>null);
+  const {comercio,intento,accion,centavos,concepto} = body ?? {};
+  const split = accion === 'parte';
+  const create = accion === 'crear' || split;
+  const allowed = create ? ['comercio','intento','accion','centavos','concepto'] : ['comercio','intento','accion'];
+  if ((!create && accion !== 'consultar') || typeof comercio !== 'string' || !uuid.test(comercio) ||
+      typeof intento !== 'string' || !uuid.test(intento) || Object.keys(body).some(k=>!allowed.includes(k)) ||
+      (create && (!Number.isSafeInteger(centavos) || centavos<1 || centavos>99999999999 ||
+        typeof concepto !== 'string' || concepto.length>40))) return fail('datos',400);
 
-    // La consulta usa el JWT del cliente para que se aplique RLS.
-    const shops = await send(
-      base + "/rest/v1/comercios?select=clabe,es_demo&id=eq." + comercio +
-        "&propietario_id=eq." + propietario,
-      { headers },
-    );
-    if (!shops.ok) return fail("consulta", 503);
-    const [shop] = await shops.json();
-    if (!shop) return fail("comercio", 403);
-    if (shop.es_demo && (parte || centavos !== 1)) {
-      return fail("limite_demo", 400);
-    }
-    const config = shop.es_demo
-      ? {
-        clabe: "012180015826225713",
-        apiKey: env("PEY_DEMO_" + comercio.replaceAll("-", "")),
-      }
-      : JSON.parse(env("PEY_COMERCIOS") || "{}")[comercio];
-    const returns = base + "/functions/v1/retorno-pey/";
-    const successUrl = config?.successUrl || returns + "regreso";
-    const backUrl = config?.backUrl || returns + "cancelacion";
-    if (
-      !config?.apiKey || !shop.clabe || config.clabe !== shop.clabe ||
-      (tipo === "enlace" &&
-        (!https(successUrl) || !https(backUrl)))
-    ) {
-      return fail("pendiente", 409);
-    }
-    const detalle = concepto.trim() || "Cobro";
-    const reservation = await db(
-      parte ? "rpc/reservar_parte_pey" : "rpc/reservar_solicitud_pey",
-      {
-        intento,
-        comercio,
-        propietario,
-        destino: shop.clabe,
-        centavos,
-        ...(parte ? { parte } : { detalle }),
-      },
-    );
-    if (!reservation.ok) {
-      if (parte && [400, 409].includes(reservation.status)) {
-        return fail("parte", 409);
-      }
-      return reservation.status === 409
-        ? fail("revision", 409)
-        : fail("reserva", 503);
-    }
-    reserved = true;
-    requestPath = "solicitudes?id=eq." + intento + "&referencia_pey=is.null";
-    const common = { amount: centavos / 100, metadata: { solicitud: intento } };
-    const qr = tipo === "qr";
-    const payload = qr
-      ? { ...common, concept: detalle, generateImage: true }
-      : {
-        ...common,
-        clientReferenceId: intento,
-        successUrl,
-        backUrl,
-        isMultiplePayments: false,
-        hasTip: false,
-      };
-    const result = await send(
-      "https://api.pey.mx" + (qr ? "/codi/qr" : "/payment-link/create"),
-      {
-        method: "POST",
-        redirect: "error",
-        signal: AbortSignal.timeout(15000),
-        headers: {
-          Authorization: "Bearer " + config.apiKey,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      },
-    );
-    if (result.status === 400) {
-      const { error } = await result.json();
-      if (
-        error?.type === "INVALID_STATE" &&
-        error.message === "API key does not have CoDi enabled"
-      ) {
-        const rejected = await db(requestPath + "&estado=eq.pendiente", {
-          estado: "cancelada",
-        }, "PATCH");
-        if (!rejected.ok) throw Error();
-        const [row] = await rejected.json();
-        if (!row?.cuenta_id) throw Error();
-        if (parte) return fail("codi_inactivo", 409);
-        const closed = await db(
-          "cuentas?id=eq." + row.cuenta_id + "&estado=eq.pendiente",
-          { estado: "cancelada" },
-          "PATCH",
-        );
-        if (!closed.ok || (await closed.json()).length !== 1) throw Error();
-        return fail("codi_inactivo", 409);
-      }
-      throw Error();
-    }
-    if (!result.ok) throw Error();
-    const data = await result.json();
-    if (
-      typeof data.id !== "string" || !data.id ||
-      (qr
-        ? typeof data.qrImage !== "string" || !data.qrImage
-        : !https(data.url))
-    ) throw Error();
-    const entrega = qr ? { imagen: data.qrImage } : { enlace: data.url };
-    const saved = await db(requestPath, {
-      referencia_pey: data.id,
-      ...(parte ? { entrega } : {}),
-    }, "PATCH");
-    if (!saved.ok || (await saved.json()).length !== 1) throw Error();
-    return Response.json(entrega, {
-      headers: { "Cache-Control": "no-store" },
+  const base = env('SUPABASE_URL');
+  const headers = {authorization, apikey:env('SUPABASE_ANON_KEY')!};
+  const key = env('SUPABASE_SERVICE_ROLE_KEY')!;
+  const get = (path:string) => send(base+path,{headers,signal:AbortSignal.timeout(10000)});
+  async function rpc(name:string, values:unknown, user=false) {
+    const response=await send(base+'/rest/v1/rpc/'+name,{
+      method:'POST',body:JSON.stringify(values),signal:AbortSignal.timeout(10000),
+      headers:{...(user?headers:{authorization:'Bearer '+key,apikey:key}),'Content-Type':'application/json'},
     });
+    if (!response.ok) throw Error();
+    return response.json();
+  }
+  const resolve = (resultado:string, extra={})=>rpc('resolver_codi',{intento,comercio,resultado,...extra});
+  const status = ()=>rpc('estado_codi',{negocio:comercio,intento},true);
+  let reserved=false;
+  try {
+    const auth=await get('/auth/v1/user');
+    if(!auth.ok) return fail('sesion',401);
+    const {id:propietario}=await auth.json();
+    const shops=await get('/rest/v1/comercios?select=clabe,es_demo&id=eq.'+comercio+'&propietario_id=eq.'+propietario);
+    if(!shops.ok) return fail('consulta',503);
+    const [shop]=await shops.json();
+    if(!shop) return fail('comercio',403);
+    const demo=shop.es_demo;
+    if(create && demo && (split || centavos!==1)) return fail('limite_demo',400);
+    const suffix=comercio.replaceAll('-','');
+    const config=demo ? {clabe:'012180015826225713',apiKey:env('PEY_DEMO_'+suffix)}
+      : JSON.parse(env('PEY_COMERCIOS')||'{}')[comercio];
+    if(!config?.apiKey || !shop.clabe || shop.clabe!==config.clabe || !env('PEY_WEBHOOK_'+suffix))
+      return fail('pendiente',409);
+    const peyHeaders={Authorization:'Bearer '+config.apiKey,'Content-Type':'application/json'};
+    if(!create){
+      const current=await status();
+      if(!current || current.demo!==demo) return fail('desconocida',404);
+      if(current.estado!=='pendiente'||!current.referencia) return reply(current);
+      const response=await send('https://api.pey.mx/transaction/codi/qr/'+encodeURIComponent(current.referencia),{
+        headers:peyHeaders,redirect:'error',signal:AbortSignal.timeout(10000),
+      });
+      if(!response.ok) return fail('consulta',503);
+      const {items,nextToken}=await response.json();
+      if(!Array.isArray(items)) return fail('consulta',503);
+      // The signed webhook is the only writer of credits. Any provider activity
+      // suppresses the QR until verified. A partial page cannot prove absence.
+      if(items.length || nextToken) return reply({...await status(),imagen:null,actividad:true});
+      if(Date.parse(current.vence)<=Date.parse(current.ahora)) await resolve('expirada');
+      return reply(await status());
+    }
+    const detalle=concepto.trim()||'Cobro';
+    const created=await rpc(split?'iniciar_parte_codi':'iniciar_codi',{intento,comercio,propietario,destino:shop.clabe,centavos,detalle,demo});
+    if(created!==true) {
+      const prior=await status();
+      if(!prior || prior.demo!==demo || !!prior.parte!==split || prior.centavos!==centavos || prior.concepto!==detalle)
+        return fail('revision',409);
+      return reply(prior);
+    }
+    reserved=true;
+    const response=await send('https://api.pey.mx/codi/qr',{
+      method:'POST',redirect:'error',headers:peyHeaders,signal:AbortSignal.timeout(15000),
+      body:JSON.stringify({amount:centavos/100,concept:detalle,expiration:600,generateImage:true,
+        metadata:{solicitud:intento,comercio,moneda:'MXN',entorno:demo?'demo':'comercial'}}),
+    });
+    const result=await response.json();
+    if(response.status===400 && result?.error?.type==='INVALID_STATE' &&
+      result.error.message==='API key does not have CoDi enabled'){
+      if(!await resolve('cancelada')) throw Error();
+      return fail('codi_inactivo',409);
+    }
+    if(!response.ok || typeof result.id!=='string' || !result.id.trim()) throw Error();
+    // Even if Pey could not render the PNG, preserve its identifier for reconciliation.
+    const imagen=typeof result.qrImage==='string' && result.qrImage.startsWith('iVBORw0KGgo')
+      ? result.qrImage : null;
+    if(!await resolve('emitida',{referencia:result.id,imagen})) throw Error();
+    reserved=false;
+    return reply(await status());
   } catch {
-    if (!reserved) return fail("conexion", 503);
-    await db(
-      requestPath + "&estado=eq.pendiente",
-      { estado: "en_revision" },
-      "PATCH",
-    ).catch(() => {});
-    return fail("revision", 502);
+    if(reserved) await resolve('en_revision').catch(()=>{});
+    return fail(reserved?'revision':'conexion',reserved?502:503);
   }
 }
