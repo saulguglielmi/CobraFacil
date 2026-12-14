@@ -1,5 +1,7 @@
 # cobrafácil
 
+[APK de prueba 0.2.0 · Instalación y verificación](docs/ANDROID.md)
+
 [Rediseño 0.2.0, capturas y límites de la prueba](docs/rediseno/README.md)
 
 ## Demo del hackatón

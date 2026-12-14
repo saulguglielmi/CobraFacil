@@ -137,3 +137,7 @@ Se ajustó la recuperación del comprobante, el aviso de configuración y la ent
 ## Rediseño y preparación de la fase 9
 
 [Informe visual y pruebas](rediseno/README.md). Pasaron 32 pruebas Node, 29 de Deno, TypeScript y la exportación de Android e iOS. Se fijó expo-asset para SDK 54. EAS recibió solo la configuración pública de Supabase en preview. Se verificó el archivo de envío con build:inspect. Identificador inicial mx.cobrafacil.app.
+
+## Fase 9 · APK 0.2.0
+
+[Instalación, firma, huella y limitaciones](ANDROID.md). Se verificaron la compilación y la firma. En práctica se ensayaron $600 entre tres con dos pagos, conservación del borrador y eventos simultáneos con servicios nativos simulados. Falta validación en dos teléfonos.
