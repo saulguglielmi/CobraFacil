@@ -1,8 +1,10 @@
-# cobrafácil
+# Cobrafácil
 
-[APK de prueba 0.2.1 · Instalación y verificación](docs/ANDROID.md)
+[APK de prueba 0.2.2 · Instalación y verificación](docs/ANDROID.md)
 
 [Rediseño 0.2.0, capturas y límites de la prueba](docs/rediseno/README.md)
+
+[Uso de cancelaciones, límite de cobro, conceptos y modo oscuro](docs/0.2.2/README.md)
 
 ## Demo del hackatón
 

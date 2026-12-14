@@ -145,3 +145,7 @@ Se ajustó la recuperación del comprobante, el aviso de configuración y la ent
 ## 0.2.1 · Acceso, importes y movimientos
 
 Se sustituyó localhost por confirmar-correo en Supabase Auth. Retorno verificado por HTTPS, pendiente alta con correo de un usuario. Migración 012 y crear-cobro publicados. El importe normal también está disponible para el destino de Pey, incluidas partes fijas. Los pagos permanecen separados del negocio. Sin transferencias. Movimientos agrupa fechas y corte y permite desplegar filtros.
+
+## 0.2.2 · Observaciones
+
+[Guía y capturas](0.2.2/README.md). Migración 013 y funciones desplegadas. [APK verificada](ANDROID.md) con la misma firma de 0.2.1. Pendientes las pruebas físicas.
