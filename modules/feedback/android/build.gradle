@@ -6,4 +6,8 @@ group = 'mx.cobrafacil.feedback'
 version = '1.0.0'
 android {
   namespace "mx.cobrafacil.feedback"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
 }
