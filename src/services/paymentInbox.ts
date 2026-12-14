@@ -3,7 +3,7 @@ export type Receipt = {
   solicitud_id: string;
   importe_centavos: number;
   registrado_en: string;
-  cuentas: { es_demo: boolean; comercios: { nombre: string } };
+  cuentas: { concepto?:string; estado?:string; es_demo: boolean; comercios: { nombre: string } };
 };
 
 // 32 UUID caben incluso en dispositivos que limitan SecureStore a 2 KB por valor.

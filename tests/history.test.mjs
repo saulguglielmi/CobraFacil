@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {moveDay, shortDate, pesos, reportText} from '../src/services/history.ts';
+import {moveDay, shortDate, pesos, reportText, receiptText} from '../src/services/history.ts';
 
 test('El calendario cruza meses, años y 29 de febrero sin desplazamientos',()=>{
   assert.equal(moveDay('2026-01-01',-1),'2025-12-31');
@@ -28,4 +28,13 @@ test('La demo se identifica y las fechas anteriores no se declaran en curso',()=
   const text=reportText('Prueba',{...report,fecha:'2025-12-31',demo:true});
   assert.match(text,/DEMOSTRACIÓN/);
   assert.doesNotMatch(text,/Jornada en curso/);
+});
+
+test('El comprobante solo incluye el pago verificado de la cuenta indicada',()=>{
+  const payment={id:'p',metodo:'codi',valido:true,referencia:'tx',solicitud:'q',importe:1500,fecha:'Hoy'};
+  const bill={id:'cuenta',pagos:[payment]};
+  assert.ok(receiptText('Prueba',bill,payment).includes('Recibido $15.00 MXN'));
+  assert.equal(receiptText('Prueba',{id:'otra',pagos:[]},payment),null);
+  payment.valido=false;
+  assert.equal(receiptText('Prueba',bill,payment),null);
 });

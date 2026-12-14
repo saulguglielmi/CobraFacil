@@ -2,11 +2,46 @@
   "expo": {
     "name": "cobrafácil",
     "slug": "cobra-facil",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "platforms": [
       "android",
       "ios"
     ],
-    "backgroundColor": "#FFFFFF"
+    "backgroundColor": "#FFFFFF",
+    "icon": "./assets/icon.png",
+    "android": {
+      "package": "mx.cobrafacil.app",
+      "versionCode": 2,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.WRITE_SETTINGS",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "permissions": [
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
+    },
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF"
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "ef93ad93-77f0-4fcb-943d-3b4118388920"
+      }
+    },
+    "owner": "waltermp1"
   }
 }

@@ -1,3 +1,4 @@
+import {Preferences} from '../components/Experience';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   Alert, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StatusBar,
@@ -30,6 +31,7 @@ function Page({ title, children }: { title?: string; children: ReactNode }) {
 }
 
 export function Login({client}: {client: SupabaseClient}) {
+  const [practice, setPractice] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState('');
   const [signup, setSignup] = useState(false);
   const [email, setEmail] = useState('');
@@ -83,7 +85,9 @@ export function Login({client}: {client: SupabaseClient}) {
     }
   }
 
+  if (practice) return <QuickCharge exitPractice={() => setPractice(false)} />;
   return <Page title={signup ? 'Crea tu cuenta' : 'Inicia sesión'}>
+    <Text style={s.notice}>{signup?'Usa un correo que puedas confirmar.':'Entra para cobrar o practica sin mover dinero.'}</Text>
     <Field label="Correo electrónico" value={email} onChangeText={setEmail} editable={!busy}
       keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
     <Field label="Contraseña" value={password} onChangeText={setPassword} editable={!busy}
@@ -94,6 +98,8 @@ export function Login({client}: {client: SupabaseClient}) {
     <Action title={busy ? 'Espera…' : signup ? 'Crear cuenta' : 'Entrar'} disabled={busy} onPress={submit} />
     <Action secondary title={signup ? 'Ya tengo cuenta' : 'Crear cuenta'} disabled={busy}
       onPress={() => { setSignup(!signup); setPassword(''); setMessage(''); }} />
+    {!signup && <Action secondary title="Practicar sin dinero" disabled={busy}
+      onPress={() => { setPassword(''); setPractice(true); }} />}
   </Page>;
 }
 
@@ -106,7 +112,7 @@ function ActiveShop({client, userId, shop, onProfile}: AccountProps & {shop: Pro
   return (
     <ConfirmedPayments.Provider value={confirmed}>
       <QuickCharge shop={shop} onProfile={onProfile} />
-      {receipt && dismiss && <PaymentConfirmation receipt={receipt} dismiss={dismiss} />}
+      {receipt && dismiss && <PaymentConfirmation key={receipt.id} receipt={receipt} dismiss={dismiss} />}
     </ConfirmedPayments.Provider>
   );
 }
@@ -172,6 +178,7 @@ export function Account({client, userId}: AccountProps) {
     {screen === 'choose' && profiles.slice().sort((a,b)=>Number(a.es_demo)-Number(b.es_demo)).map(profile =>
       <MenuRow key={profile.id} title={profile.es_demo ? 'cobrafácil · Demo' : profile.nombre} badge={profile.es_demo?'Prueba':undefined} disabled={busy}
         onPress={() => { setCurrent(profile); setScreen('charge'); }} />)}
+    {screen === 'edit' && current && <Preferences/>}
     {screen === 'edit' && current?.es_demo && <>
       <Header title="Mi negocio" onBack={()=>setScreen('charge')}/>
       <Text style={s.title}>{current.nombre}</Text>
@@ -277,7 +284,7 @@ function ProfileForm({logout, switchShop, client, userId, profile, busy, setBusy
 const s = StyleSheet.create({
   page: {flex:1,backgroundColor:colors.background},
   body: {width:'100%',maxWidth:500,alignSelf:'center',paddingHorizontal:20,paddingVertical:24,gap:16,flexGrow:1},
-  brand: {fontSize:24,fontWeight:'700',letterSpacing:-0.8,color:colors.primary},
+  brand: {fontSize:28,fontWeight:'800',letterSpacing:-0.8,color:colors.primary},
   title: {fontSize:18,fontWeight:'600',color:colors.text},
   label: {fontSize:16,color:colors.text},
   bank: {gap:16,borderTopWidth:1,borderColor:colors.divider,paddingTop:16},

@@ -1,3 +1,4 @@
+import {feedback,touch} from './feedback';
 import {useContext, useEffect, useRef, useState} from 'react';
 import {AppState} from 'react-native';
 import {randomUUID} from 'expo-crypto';
@@ -37,6 +38,7 @@ export function useIndividual(shop?:Profile) {
     setOffline(false);
   }
   function open(ticket:Ticket) {
+    setWarning('');
     setTickets(rows=>[ticket,...rows.filter(t=>t.id!==ticket.id)]);
     setOffline(false);
     selected.current=ticket.id;
@@ -54,6 +56,7 @@ export function useIndividual(shop?:Profile) {
     try {
       if (!shop) {
         await new Promise(resolve=>setTimeout(resolve,250));
+        touch('qr');
         update(simulated(id,centavos,concepto,Date.now()));
         return;
       }
@@ -82,7 +85,9 @@ export function useIndividual(shop?:Profile) {
         throw error;
       }
       update(parseTicket(data,id,attempt.demo,start));
+      touch('qr');
     } catch {
+      touch('error');
       if (!sent) {
         close();
         setTickets(rows=>rows.filter(t=>t.id!==id));
@@ -134,7 +139,7 @@ export function useIndividual(shop?:Profile) {
     const listener=AppState.addEventListener('change',state=>{
       if(state==='active') void check(ticket);
     });
-    if(paid) {void check(ticket); listener.remove(); return;}
+    // Realtime can arrive during another request. Retry until the receipt is loaded.
     void poll();
     return ()=>{stopped=true;clearTimeout(timer);listener.remove();};
   },[shop?.id,active?.id,active?.estado,paid]);
@@ -142,8 +147,10 @@ export function useIndividual(shop?:Profile) {
   return {active, tickets, checking, warning, offline, blocked, start, close, open,
     consult:()=>active && check(active,true),
     simulate:()=>{
-      if(!shop && active?.estado==='pendiente' && Date.now()<(active.deadline??0))
+      if(!shop && active?.estado==='pendiente' && Date.now()<(active.deadline??0)){
+        void feedback(active.id,active.centavos,'practice',true,new Date().toISOString());
         update({...active,estado:'confirmada',liquidada:true,imagen:null});
+      }
     },
     paid,
   };

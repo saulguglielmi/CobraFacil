@@ -1,3 +1,6 @@
+import {Pressable} from 'react-native';
+import {usePresentation,Success} from './Experience';
+import {touch} from '../services/feedback';
 import {useEffect,useMemo,useState} from 'react';
 import {ActivityIndicator,Image,StyleSheet,Text,View} from 'react-native';
 import Svg,{Path} from 'react-native-svg';
@@ -38,31 +41,49 @@ export default function PaymentRequest({shop,ticket,flow,onNew,onBack,divided}:P
   const generating=ticket.estado==='generando';
   const expired=ticket.estado==='expirada'||(ticket.estado==='pendiente' && !!ticket.deadline && now>=ticket.deadline);
   const pending=ticket.estado==='pendiente' && !expired && !paid;
+  const [large,enlarge]=useState(false);
+  const [slow,setSlow]=useState(false);
   const display=pending && visibleQr(ticket,now) && !broken && !flow.offline;
   useEffect(()=>{
     if(!pending) return;
     const timer=setInterval(()=>setNow(Date.now()),1000);
     return ()=>clearInterval(timer);
   },[pending]);
-  const title=paid?'Pago recibido':generating?'Generando QR…':expired?'QR vencido':
+  usePresentation(display);
+  useEffect(()=>{
+    if(!generating)return;
+    const timer=setTimeout(()=>setSlow(true),6000);
+    return ()=>clearTimeout(timer);
+  },[generating]);
+  const seconds=Math.max(0,Math.ceil(((ticket.deadline??now)-now)/1000));
+  const title=paid?(real?'¡Pago recibido!':'Pago simulado'):generating?'Generando QR…':expired?'QR vencido':
     ticket.estado==='cancelada'?'Solicitud rechazada':ticket.estado==='en_revision'?'En revisión':
-    pending?'Esperando pago':'Resultado desconocido';
+    pending?'Cobro CoDi':'Resultado desconocido';
   return <>
     <Header title={title} onBack={generating?undefined:onBack}/>
+    {paid&&<Success/>}
     <Text style={s.center}>{shop?.nombre || 'Práctica local'}</Text>
-    <Text style={s.amount} adjustsFontSizeToFit numberOfLines={1}>
+    <Text style={[s.amount,paid&&{color:colors.confirmed}]} adjustsFontSizeToFit numberOfLines={1}>
       {displayAmount((ticket.centavos/100).toFixed(2),true)}
     </Text>
     {!!ticket.concepto && <Text style={s.center}>{ticket.concepto}</Text>}
-    {!real && <Notice kind="pending" message="Simulación · Sin dinero real. Este código no permite pagar."/>}
+    {!real && <Notice kind="pending" message={display
+      ? 'Simulación · Sin dinero real. Este código no permite pagar.'
+      : 'Simulación · Sin dinero real.'}/>}
     {shop?.es_demo && <Notice kind="pending" message="Demo · Dinero real para la cuenta de prueba de Pey. Sin devolución."/>}
     {generating && <ActivityIndicator color={colors.primary}/>}
-    {display && <View style={s.frame}>
+    {slow&&generating&&<Text style={s.center}>Seguimos preparando tu cobro. No lo repitas.</Text>}
+    {display && <Pressable accessibilityRole="button" accessibilityLabel={large?'Reducir QR':'Ampliar QR'} onPress={()=>enlarge(!large)} style={[s.frame,large&&{width:'100%',maxWidth:480}]}>
       <View style={s.square}>
         {real ? <Image resizeMode="contain" style={s.image} onError={()=>setBroken(true)}
           accessibilityLabel="QR CoDi para escanear" source={{uri:'data:image/png;base64,'+ticket.imagen}}/>
           : <PracticeQr value={ticket.imagen!}/>}
       </View>
+    </Pressable>}
+    {display&&<View style={{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,padding:8}}>
+      <ActivityIndicator size="small" color={colors.pending}/>
+      <Text style={{color:colors.pending,fontWeight:'600',fontSize:16}}>Esperando pago</Text>
+      {real&&<Text style={{color:colors.secondary}}>{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</Text>}
     </View>}
     {display && real && <Text style={s.center}>Escanea el QR desde tu app bancaria compatible con CoDi</Text>}
     {!generating && <Text selectable style={s.reference}>Referencia · {ticket.referencia || ticket.id}</Text>}
@@ -85,10 +106,10 @@ export default function PaymentRequest({shop,ticket,flow,onNew,onBack,divided}:P
 
 const s=StyleSheet.create({
   center:{color:colors.text,fontSize:16,textAlign:'center'},
-  amount:{color:colors.text,fontSize:44,textAlign:'center',fontWeight:'700'},
+  amount:{fontVariant:['tabular-nums'],color:colors.text,fontSize:44,textAlign:'center',fontWeight:'700'},
   reference:{fontSize:14,color:colors.secondary,textAlign:'center'},
   success:{color:colors.confirmed,fontSize:18,textAlign:'center',fontWeight:'600'},
-  frame:{backgroundColor:'#FFFFFF',alignSelf:'center',width:'100%',maxWidth:400,padding:'8%'},
+  frame:{backgroundColor:'#FFFFFF',borderColor:colors.soft,borderWidth:2,borderRadius:20,alignSelf:'center',width:'88%',maxWidth:360,padding:'9%'},
   square:{aspectRatio:1,width:'100%'},
   image:{width:'100%',height:'100%'},
 });

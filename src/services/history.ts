@@ -1,4 +1,4 @@
-export type HistoryView = 'dia' | 'abiertas' | 'todas';
+export type HistoryView = 'dia' | 'abiertas' | 'todas' | 'cobradas' | 'cerradas';
 export const states = {
   pendiente: 'Pendiente',
   pago_parcial: 'Pago parcial',
@@ -6,6 +6,8 @@ export const states = {
   en_revision: 'En revisión',
   cancelada: 'Cancelada',
   expirada: 'Expirada',
+  cerrada: 'Cerrada con saldo',
+  abandonada: 'Abandonada',
   confirmada: 'Confirmada',
 } as const;
 export type HistoryPayment = {
@@ -28,8 +30,10 @@ export type HistoryBill = {
   pendiente: number;
   del_dia: number;
   retomable: boolean;
+  cerrada?: boolean;
+  cerrable?: boolean;
   pagos: HistoryPayment[];
-  solicitudes: { id: string; estado: keyof typeof states; importe: number; referencia: string | null }[];
+  solicitudes: { id: string; estado: keyof typeof states; importe: number; referencia: string | null; recuperable?: boolean; parte?: string | null }[];
 };
 export type DayReport = {
   fecha: string;
@@ -64,10 +68,16 @@ export function reportText(name: string, report: DayReport) {
     name,
     shortDate(report.fecha) + ' · Ciudad de México',
     'Total recibido: ' + pesos(report.efectivo + report.codi) + ' MXN',
-    'Efectivo: ' + pesos(report.efectivo),
-    'CoDi: ' + pesos(report.codi),
     'Pagos recibidos: ' + report.pagos,
     'Cuentas liquidadas: ' + report.liquidadas,
     report.fecha === report.hoy ? 'Jornada en curso. Totales al momento de la consulta.' : '',
   ].filter(Boolean).join('\n');
+}
+
+export function receiptText(name:string, bill:HistoryBill, payment:HistoryPayment) {
+  if(!payment.valido || !bill.pagos.some(p=>p===payment) ||
+      payment.metodo!=='codi' || !payment.referencia || !payment.solicitud) return null;
+  return ['cobrafácil · Comprobante CoDi',name,payment.fecha+' · Ciudad de México',
+    'Cuenta '+bill.id, 'Pago '+payment.id, 'Referencia '+payment.referencia,
+    'Recibido '+pesos(payment.importe)+' MXN'].join('\n');
 }

@@ -15,6 +15,7 @@ const paths = {
   erase: 'M9 5h12v14H9l-7-7zM12 10l4 4m0-4-4 4',
   people: 'M9 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8M2 20a7 6 0 0 1 14 0M16 5a4 4 0 0 1 0 7m2 3q4 1 4 5',
   shop: 'M4 11v10h16V11M3 10l2-7h14l2 7q-3 4-6 0-3 4-6 0-3 4-6 0M10 21v-6h4v6',
+  settings:'M3 7h5m4 0h9M3 17h10m4 0h4M8 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m5 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
   plus: 'M12 5v14M5 12h14',
   info: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.5',
   ok: 'M4 12l5 5L20 6',
@@ -31,7 +32,7 @@ export function Action({title, onPress, disabled, secondary, icon}: ActionProps)
   const color = disabled ? c.secondary : secondary ? c.primary : c.background;
   return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{disabled: !!disabled}}
     disabled={disabled} onPress={onPress} style={({pressed}) => [
-      s.action, !secondary && s.primary, disabled && !secondary && s.off, pressed && s.press,
+      s.action, !secondary && s.primary, disabled && !secondary && s.off, pressed && [s.press,{backgroundColor:secondary?c.soft:c.pressed}],
     ]}>
     {icon && <Icon name={icon} color={color}/>}
     <Text style={[s.actionText,{color}]}>{title}</Text>
@@ -74,7 +75,7 @@ export function Notice({message, kind='error'}:{message:string; kind?:'error'|'p
     return ()=>cancelAnimationFrame(frame);
   },[message,kind]);
   if (!message) return null;
-  return <View style={s.notice}>
+  return <View style={[s.notice,{backgroundColor:kind==='error'?c.errorSoft:kind==='confirmed'?c.successSoft:c.warningSoft}]}>
     <Icon name={kind==='confirmed'?'ok':'info'} size={20} color={c[kind]}/>
     <Text accessible ref={ref} accessibilityRole={kind==='error'?'alert':'text'} accessibilityLiveRegion="polite"
       style={{flex:1,fontSize:16,color:c[kind]}}>{message}</Text>
@@ -97,14 +98,14 @@ const s=StyleSheet.create({
   action:{minHeight:l.target,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,paddingVertical:8,paddingHorizontal:8,borderRadius:l.radius},
   primary:{backgroundColor:c.primary,minHeight:l.action},
   off:{backgroundColor:c.surface},
-  press:{opacity:0.75},
+  press:{transform:[{scale:0.98}]},
   actionText:{fontSize:16,fontWeight:'600',textAlign:'center',flexShrink:1},
   row:{minHeight:56,paddingVertical:12,flexDirection:'row',alignItems:'center',gap:8,borderBottomWidth:1,borderColor:c.divider},
   rowTitle:{fontSize:16,color:c.text,flex:1},
-  badge:{fontSize:14,color:c.pending},
+  badge:{backgroundColor:c.warningSoft,padding:6,borderRadius:8,fontSize:14,color:c.pending},
   label:{fontSize:16,color:c.text},
   field:{flexDirection:'row',alignItems:'center',borderRadius:l.radius,borderWidth:1,borderColor:c.outline,paddingHorizontal:12,minHeight:l.action},
   input:{flex:1,fontSize:16,color:c.text,minHeight:l.target,paddingVertical:8},
   toggle:{minHeight:l.target,minWidth:l.target,justifyContent:'center',paddingLeft:8},
-  notice:{flexDirection:'row',alignItems:'flex-start',gap:8},
+  notice:{padding:12,borderRadius:12,flexDirection:'row',alignItems:'flex-start',gap:8},
 });

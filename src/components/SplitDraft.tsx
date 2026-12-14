@@ -1,3 +1,4 @@
+import {Progress} from './Experience';
 import {useState} from 'react';
 import {Alert,Keyboard,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import {Action,Field,Notice} from './Controls';
@@ -61,8 +62,10 @@ export default function SplitDraft({initial,busy,save}:{initial:string;busy:bool
       <Pressable style={s.adjust} accessibilityRole="button" accessibilityLabel="Agregar persona" disabled={busy||count>=maxPeople}
         onPress={()=>resize(count+1)}><Text style={s.symbol}>+</Text></Pressable>
     </View>
+    {!custom && ready && <Text style={[s.text,{color:c.primary,backgroundColor:c.subtle,padding:12,borderRadius:12}]}>{shares[0]===shares[count-1]?'Cada persona paga '+money(shares[0]):'Reparto exacto · '+money(shares[count-1])+' a '+money(shares[0])}</Text>}
+    {custom && <Progress value={sum/10000}/>}
     {custom && <Text accessibilityLiveRegion="polite" style={[s.text,{color:ready?c.confirmed:c.pending}]}>{summary}</Text>}
-    {!ready && <Notice kind="pending" message={!total?'Indica un importe positivo con hasta dos decimales.':
+    {!ready && <Notice kind="pending" message={!total?'Ingresa el total para calcular el reparto.':
       Number(digits)!==count?'Indica entre 2 y 15 personas y termina la edición.':
       custom && invalid?'Cada porcentaje debe ser positivo, con hasta dos decimales.':
       custom && sum!==10000?'Los porcentajes deben sumar exactamente 100 %.':'Alguna parte queda en cero. Reduce las personas o ajusta el reparto.'}/>}
@@ -89,12 +92,12 @@ const s=StyleSheet.create({
   text:{fontSize:16,color:c.text,textAlign:'center'},
   segments:{flexDirection:'row',backgroundColor:c.surface,borderRadius:12,padding:4},
   segment:{flex:1,minHeight:48,justifyContent:'center',borderRadius:10,paddingVertical:8},
-  selected:{backgroundColor:c.background,borderColor:c.primary,borderWidth:1},
+  selected:{backgroundColor:c.soft,borderColor:c.primary,borderWidth:1},
   accent:{color:c.primary,fontWeight:'600'},
   row:{flexDirection:'row',flexWrap:'wrap',gap:8,alignItems:'center',paddingVertical:8,borderBottomWidth:1,borderColor:c.divider},
   person:{fontSize:16,color:c.text,flexGrow:1},
   number:{fontSize:16,color:c.text,width:76,minHeight:48,borderColor:c.outline,borderWidth:1,borderRadius:12,textAlign:'center',paddingHorizontal:8},
-  adjust:{minWidth:48,minHeight:48,alignItems:'center',justifyContent:'center'},
+  adjust:{backgroundColor:c.subtle,borderRadius:24,minWidth:48,minHeight:48,alignItems:'center',justifyContent:'center'},
   symbol:{fontSize:24,color:c.primary},
   money:{minWidth:66,fontSize:16,textAlign:'right',color:c.text,fontVariant:['tabular-nums']},
 });

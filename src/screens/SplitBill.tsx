@@ -1,3 +1,5 @@
+import {Progress,Success} from '../components/Experience';
+import {feedback,touch} from '../services/feedback';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {AppState,BackHandler,KeyboardAvoidingView,Platform,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -107,6 +109,7 @@ export default function SplitBill({shop,initial,concept,resumeId,practiceBill,on
     if(!bill||part.paid||part.locked||flow.active)return;
     if(part.ticket){flow.open(part.ticket);return;}
     if(!practice){void flow.start(part.amount,part.label,part.id);return;}
+    touch('qr');
     const ticket={...simulated(part.id,part.amount,part.label,Date.now()),parte:part.id};
     remember({...bill,parts:bill.parts.map(p=>p.id===part.id?{...p,ticket}:p)});
     flow.open(ticket);
@@ -119,6 +122,7 @@ export default function SplitBill({shop,initial,concept,resumeId,practiceBill,on
     const received=bill.received+part.amount;
     const paid:Ticket={...t,estado:'confirmada',liquidada:received===bill.total,saldo:bill.total-received,imagen:null};
     remember({...bill,received,parts:bill.parts.map(p=>p.id===part.id?{...p,paid:true,ticket:paid}:p)});
+    void feedback(t.id,t.centavos,'practice',received===bill.total,new Date().toISOString());
     flow.open(paid);
   }
   function back(){
@@ -144,7 +148,10 @@ export default function SplitBill({shop,initial,concept,resumeId,practiceBill,on
           {shop?.es_demo ? <Notice kind="pending" message="La demo de un centavo no admite división. Usa Practicar sin dinero."/> :
           bill ? <>
             {bill.name!=='Cuenta dividida' && <Text style={s.text}>{bill.name}</Text>}
+            {!remaining&&<Success/>}
             <Text style={s.text}>{money(bill.received)} de {money(bill.total)} cobrados</Text>
+            <Progress value={bill.received/bill.total}/>
+            <Text style={s.text}>{bill.parts.filter(p=>p.paid).length} de {bill.parts.length} personas pagaron</Text>
             <Text accessibilityLiveRegion="polite" style={[s.balance,!remaining&&{color:c.confirmed}]}>
               {remaining?'Faltan '+money(remaining):'✓ Cuenta liquidada'}
             </Text>
@@ -161,7 +168,7 @@ export default function SplitBill({shop,initial,concept,resumeId,practiceBill,on
             <Action title="Nuevo cobro" onPress={()=>onExit(true)}/>
           </> : savedId ? (!error && <Text style={s.text}>Abriendo cuenta…</Text>) : <>
             <SplitDraft initial={initial} busy={busy} save={save}/>
-            <Action secondary title="Volver sin guardar" disabled={busy} onPress={back}/>
+
           </>}
           {!!savedId && <Action secondary title="Actualizar pagos" onPress={()=>void load(savedId)}/>}
         </>}
@@ -179,5 +186,5 @@ const s=StyleSheet.create({
     paddingVertical:12,borderBottomWidth:1,borderColor:c.divider},
   person:{flexGrow:1,gap:4},
   value:{fontSize:18,fontWeight:'600',color:c.text},
-  paid:{color:c.confirmed,fontSize:16,fontWeight:'600'},
+  paid:{padding:8,backgroundColor:c.successSoft,borderRadius:12,color:c.confirmed,fontSize:16,fontWeight:'600'},
 });

@@ -3,7 +3,7 @@ node_modules/
 .expo-shared/
 dist/
 web-build/
-android/
+/android/
 ios/
 *.tsbuildinfo
 .env
@@ -28,3 +28,8 @@ Thumbs.db
 coverage/
 .vscode/
 .idea/
+
+*.keystore
+*.apk
+*.aab
+*.zip

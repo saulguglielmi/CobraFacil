@@ -1,3 +1,4 @@
+import {feedback,prefs,settings} from './feedback';
 import { createContext, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -17,6 +18,7 @@ export function usePaymentAlerts(client: SupabaseClient, userId: string, shopId:
     const ready = SecureStore.getItemAsync(storageKey)
       .then(value => value ?? SecureStore.getItemAsync(legacyKey))
       .catch(() => null).then(createInbox);
+    const started=Date.now();
     let active = true;
     let foreground = AppState.currentState === 'active';
     let writing = Promise.resolve();
@@ -25,7 +27,7 @@ export function usePaymentAlerts(client: SupabaseClient, userId: string, shopId:
       if (!active || !foreground) return;
       const inbox = await ready;
       const query = client.from('pagos')
-        .select('id,solicitud_id,importe_centavos,registrado_en,cuentas!inner(es_demo,comercios!inner(nombre,propietario_id))')
+        .select('id,solicitud_id,importe_centavos,registrado_en,cuentas!inner(concepto,estado,es_demo,comercios!inner(nombre,propietario_id))')
         .eq('cuentas.comercios.propietario_id', userId)
         .eq('cuentas.comercio_id', shopId)
         .eq('metodo', 'codi').not('webhook_validado_en', 'is', null)
@@ -45,7 +47,14 @@ export function usePaymentAlerts(client: SupabaseClient, userId: string, shopId:
           show(next);
         }});
       }
-      show(inbox.receive(data.reverse()));
+      await settings();
+      if(!active || !foreground)return;
+      for(const row of data.reverse()){
+        if(row.solicitud_id && Date.parse(row.registrado_en)>=started)
+          void feedback(row.id,row.importe_centavos,row.cuentas.es_demo?'demo':'real',row.cuentas.estado==='liquidada',row.registrado_en);
+      }
+      const snapshot=inbox.receive(data);
+      show(prefs.alerts?snapshot:{...snapshot,receipt:undefined});
     }
 
     const channel = client.channel('pagos-' + userId + '-' + shopId)

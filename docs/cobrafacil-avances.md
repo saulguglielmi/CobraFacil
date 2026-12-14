@@ -101,3 +101,39 @@ Autorizada la implementación sin cuentas reales. Se mantuvo la rama local fase-
 Esperar autorización para la fase 5.
 
 Por indicación del usuario, la división se limita ahora a 2–15 personas. Esta decisión sustituye el máximo anterior. Se adaptaron la app, las pruebas y la migración 010 aún sin desplegar.
+
+## 2026-12-12 · Fase 5 · Implementación local
+
+Antes de comenzar se verificó origin/main en 1a5db45 con el límite de 15 participantes. Cambios de fase 5 en QuickCharge, SalesHistory, PracticeHistory, history.ts, README, migración 011 y pruebas de historial, seguimiento e individual. [Capturas y procedimiento](fase-5/README.md).
+
+| Criterio | Resultado |
+|---|---|
+| Retomar cuenta y separar movimientos | Aprobado en React Native Web con simulación. Dos órdenes de pago, 15 personas, QR vigente y cierres con y sin pagos. |
+| Recuperación y aislamiento | Aprobado con sesiones distintas de PostgreSQL local e identidades sintéticas. La segunda sesión del dueño recuperó el mismo QR ficticio. Se denegó el acceso al otro usuario. |
+| Cierre y conciliación | Aprobado en PostgreSQL local con 001–011. Cierre ajeno, saldo cambiado y solicitud vigente rechazados. Un pago tardío exacto modificó el saldo una vez y dejó la venta en revisión. |
+| Validación | Aprobados TypeScript, 30 pruebas Node y 29 Deno, exportación Expo de Android e iOS y descarga del bundle de prueba por HTTPS. |
+| Dispositivos y banco | No verificable en esta fase. Sin cuentas reales, transferencias ni despliegue de 010 o 011. Falta probar el retorno a primer plano en dos dispositivos con la integración conectada. |
+
+Pendiente autorización para fase 6.
+
+## Fase 6 — Validación mínima local
+
+Pasaron TypeScript, 30 pruebas de Node, 29 de Deno y las pruebas SQL de aislamiento entre comercios y pagos en PostgreSQL 17. Dos solicitudes simultáneas crearon una sola cuenta. Sin despliegue de 010 y 011 ni pagos reales.
+
+## Fase 7 — Pruebas locales y revisión de interfaz
+
+- En Edge con React Native Web y datos simulados retomamos $180 y confirmamos el pago. En $20 al 75/25 probamos ambos órdenes, saldo restante y bloqueo de la parte pagada. Probamos 15 personas a 320 × 568. PaymentRequest.tsx ahora limita la advertencia sobre el QR simulado al tiempo que se muestra.
+- [Inicio](fase-7/main.png) · [Equitativo](fase-7/equal.png) · [Porcentaje](fase-7/percent.png) · [Parcial](fase-7/partial.png) · [QR ficticio](fase-7/qr.png) · [Confirmación](fase-7/confirmed.png)
+- Pasaron tsc --noEmit, node --experimental-strip-types --test (30), deno test --node-modules-dir=none (29), expo export --platform all y las pruebas de psql en PostgreSQL 17. Dos solicitudes simultáneas dejaron una cuenta. Sin script de lint.
+- tests/migracion-mixta.sql verificó en una base desechable que 009 a 011 conservaron dos pagos ($100 CoDi y $50 efectivo), estado, total y referencias. Sin migraciones nuevas ni despliegues.
+- Pendientes para aceptación completa del equipo: 010 y 011 remotas, Pey y red real, dispositivos físicos, accesibilidad nativa y prueba con personas externas. No se hicieron transferencias.
+
+## Fase 8 — Demo y ajustes previos
+
+Supabase aplicó 010 y 011 con autorización. La segunda simulación de despliegue no encontró cambios pendientes. La función crear-cobro publicada coincidió con la versión local que admite partes. Sin sesión devolvió 401. No se hicieron pagos ni se cambiaron secretos.
+
+Se ajustó la recuperación del comprobante, el aviso de configuración y la entrada a práctica sin registro. Pasaron TypeScript, 59 pruebas y la exportación para Android e iOS. En Edge se ensayó el [guion](DEMO.md) de principio a fin, incluidos [ambos movimientos](fase-7/demo-history.png) y el aviso bancario sin generar solicitud. Pendientes de verificación externa quedan el alta comercial, los dispositivos y las bases del evento.
+
+## Rediseño y preparación de la fase 9
+
+[Informe visual y pruebas](rediseno/README.md). Pasaron 32 pruebas Node, 29 de Deno, TypeScript y la exportación de Android e iOS. Se fijó expo-asset para SDK 54. EAS recibió solo la configuración pública de Supabase en preview. Se verificó el archivo de envío con build:inspect. Identificador inicial mx.cobrafacil.app.

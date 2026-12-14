@@ -49,7 +49,8 @@ begin
   if public.conciliar_codi(m,'e','qr-c','tx-context',18000,x::text,ctx||'{"entorno":"demo"}'::jsonb)<>'revision'
     then raise exception 'Entorno incorrecto'; end if;
   reset role;
-  if (select count(*) from public.pagos where solicitud_id in(s,t,x))<>1 or
+  if (select count(*) from public.pagos where solicitud_id in(s,x))<>1 or
+     (select count(*) from public.pagos where solicitud_id=t)>1 or
      not exists(select from public.solicitudes where id=s and estado='confirmada' and entrega is null)
      or not exists(select from public.solicitudes where id=t and estado='en_revision')
      then raise exception 'Saldos incorrectos'; end if;

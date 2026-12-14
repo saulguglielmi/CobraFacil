@@ -1,0 +1,4 @@
+{
+  "cli":{"appVersionSource":"local"},
+  "build":{"demo":{"distribution":"internal","environment":"preview","android":{"buildType":"apk"}}}
+}

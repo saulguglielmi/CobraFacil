@@ -1,5 +1,17 @@
 # cobrafácil
 
+[Rediseño 0.2.0, capturas y límites de la prueba](docs/rediseno/README.md)
+
+## Demo del hackatón
+
+Desde **Inicia sesión** pulsa **Practicar sin dinero**. El jurado puede probar la aplicación sin registrarse. [Guion, capturas y activación de comercios](docs/DEMO.md).
+
+## Fase 5 · Pendientes y movimientos
+
+En **Practicar sin dinero**, divide $20 entre dos personas, simula un pago y pulsa **Nuevo cobro**. En **Pendientes** retoma la venta o cierra el seguimiento cuando no haya solicitudes activas. Comprueba el ingreso y el saldo restante en **Movimientos → Cerradas**. La práctica se conserva solo mientras se permanece en ese modo.
+
+[Capturas, pruebas y requisitos del servidor](docs/fase-5/README.md)
+
 ## Fase 4 · División de cuentas
 
 El límite vigente es de 2 a 15 personas. Usa **Practicar sin dinero** en la demo de Pey. Teclea 20, entra en **Dividir cuenta**, elige **Porcentaje** y escribe 75 y 25. Pulsa **Crear cuenta dividida** y después **Cobrar** en la primera fila. Solo en práctica aparece **Simular pago de prueba**. Regresa a la cuenta y comprueba que falten $5.00. Inicia otro cobro y recupera la mesa desde **Pendientes**. La práctica se guarda en memoria mientras sigas en ese modo. La demo bancaria de un centavo permanece separada.

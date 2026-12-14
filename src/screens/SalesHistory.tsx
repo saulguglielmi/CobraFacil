@@ -2,6 +2,7 @@ import type {Ticket} from '../services/individual';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
+  Alert,
   AppState,
   Pressable,
   RefreshControl,
@@ -22,6 +23,7 @@ import {
   type HistoryView,
   moveDay,
   pesos,
+  receiptText,
   reportText,
   shortDate,
   states,
@@ -30,8 +32,6 @@ import SplitBill from './SplitBill';
 
 const filters = {
   todos: 'Todos',
-  efectivo: 'Efectivo',
-  codi: 'CoDi',
   pendiente: 'Pendiente',
   pago_parcial: 'Pago parcial',
   liquidada: 'Liquidada',
@@ -39,7 +39,7 @@ const filters = {
   cancelada: 'Cancelada',
   expirada: 'Expirada',
 };
-const views: Record<HistoryView, string> = { dia: 'Del día', abiertas: 'Abiertas', todas: 'Todas' };
+const views: Record<HistoryView, string> = { dia: 'Del día', cobradas:'Con pagos', cerradas:'Cerradas', abiertas: 'Pendientes', todas: 'Todas' };
 
 function Action({ title, onPress, selected, disabled }: {
   title: string;
@@ -60,7 +60,8 @@ function Action({ title, onPress, selected, disabled }: {
   );
 }
 
-function BillRow({ bill, daily, expanded, toggle, resume, onIndividual }: {
+function BillRow({ bill, daily, expanded, toggle, resume, onIndividual, close, shop }: {
+  close:()=>void; shop:Profile;
   bill: HistoryBill;
   daily: boolean;
   expanded: boolean;
@@ -86,7 +87,7 @@ function BillRow({ bill, daily, expanded, toggle, resume, onIndividual }: {
         <Text style={s.body}>{bill.actividad} · #{bill.id.slice(0, 8)}</Text>
         <Text style={[s.status, {color:bill.estado==='liquidada'?colors.confirmed:bill.estado==='en_revision'?colors.error:colors.pending}]}>
           {bill.estado==='liquidada'?'✓ ':bill.estado==='en_revision'?'! ':'◷ '}{states[bill.estado]}{methods.length ? ' · ' + methods.join(' + ') : ''}</Text>
-        <Text style={s.body}>Recibido {pesos(bill.recibido)} · Pendiente {pesos(bill.pendiente)}</Text>
+        <Text style={s.body}>Recibido {pesos(bill.recibido)} · {bill.cerrada?'Sin cobrar':'Pendiente'} {pesos(bill.pendiente)}</Text>
         {daily && bill.del_dia !== bill.recibido && (
           <Text style={s.body}>Recibido ese día {pesos(bill.del_dia)}</Text>
         )}
@@ -108,6 +109,9 @@ function BillRow({ bill, daily, expanded, toggle, resume, onIndividual }: {
               </Text>
               <Text selectable style={s.reference}>Pago · {payment.id}</Text>
               {payment.referencia && <Text selectable style={s.reference}>Pey · {payment.referencia}</Text>}
+              {!shop.es_demo && receiptText(shop.nombre,bill,payment) && <Action title="Compartir comprobante"
+                onPress={()=>{void Share.share({message:receiptText(shop.nombre,bill,payment)!})
+                  .catch(()=>Alert.alert('No se pudo compartir el comprobante.'));}}/>}
               {payment.solicitud && (
                 <Text style={s.reference}>Solicitud · #{payment.solicitud.slice(0, 8)}</Text>
               )}
@@ -121,11 +125,14 @@ function BillRow({ bill, daily, expanded, toggle, resume, onIndividual }: {
               {item.referencia && <Text selectable style={s.reference}>Pey · {item.referencia}</Text>}
             </View>
           ))}
-          {!bill.retomable && bill.solicitudes.filter(item=>['pendiente','en_revision'].includes(item.estado)).map(item=>
+          {!bill.retomable && bill.solicitudes.filter(item=>item.recuperable!==false && ['pendiente','en_revision'].includes(item.estado)).map(item=>
             <Action key={item.id} title="Consultar solicitud" onPress={()=>onIndividual({
               id:item.id,concepto:bill.concepto,centavos:item.importe,estado:'incierta',
-              referencia:item.referencia,demo:false,
+              referencia:item.referencia,demo:shop.es_demo,
             })}/>)}
+          {bill.cerrable && <Action title={bill.recibido?'Cerrar seguimiento':'Marcar abandonada'} onPress={close}/>}
+          {!bill.cerrada && bill.solicitudes.some(x=>['pendiente','en_revision'].includes(x.estado)) &&
+            <Text style={s.body}>El cierre requiere verificar las solicitudes activas o en revisión.</Text>}
           {bill.retomable && <Action title='Retomar cuenta' selected onPress={resume} />}
         </View>
       )}
@@ -133,14 +140,16 @@ function BillRow({ bill, daily, expanded, toggle, resume, onIndividual }: {
   );
 }
 
-export default function SalesHistory({ shop, onBack, pending=false, navigation, onIndividual }: { onIndividual:(ticket:Ticket)=>void; pending?:boolean; navigation?:ReactNode; shop: Profile; onBack: () => void }) {
-  const [date, setDate] = useState<string | null>(null);
-  const [view, setView] = useState<HistoryView>(pending?'abiertas':'dia');
-  const [filter, setFilter] = useState('todos');
-  const [search, setSearch] = useState('');
-  const [term, setTerm] = useState('');
-  const [page, setPage] = useState(0);
-  const [expanded, setExpanded] = useState('');
+export type HistoryPosition={date?:string|null;view?:HistoryView;filter?:string;search?:string;term?:string;page?:number;expanded?:string;y?:number};
+export default function SalesHistory({ memory,shop, onBack, pending=false, navigation, onIndividual }: { memory:HistoryPosition; onIndividual:(ticket:Ticket)=>void; pending?:boolean; navigation?:ReactNode; shop: Profile; onBack: () => void }) {
+  const [date, setDate] = useState<string | null>(memory.date??null);
+  const [view, setView] = useState<HistoryView>(memory.view??(pending?'abiertas':'dia'));
+  const [filter, setFilter] = useState(memory.filter??'todos');
+  const [search, setSearch] = useState(memory.search??'');
+  const [term, setTerm] = useState(memory.term??'');
+  const [page, setPage] = useState(memory.page??0);
+  const [expanded, setExpanded] = useState(memory.expanded??'');
+  useEffect(()=>{Object.assign(memory,{date,view,filter,search,term,page,expanded});},[memory,date,view,filter,search,term,page,expanded]);
   const [report, setReport] = useState<DayReport>();
   const queryKey = JSON.stringify([shop.id, date, view, filter, term, page]);
   const [loadedKey, setLoadedKey] = useState('');
@@ -149,6 +158,25 @@ export default function SalesHistory({ shop, onBack, pending=false, navigation, 
   const [refresh, setRefresh] = useState(0);
   const [resume, setResume] = useState('');
   const reload = () => setRefresh((n) => n + 1);
+  function closeBill(bill:HistoryBill) {
+    if(!bill.cerrable || !supabase) return;
+    const client=supabase;
+    Alert.alert(bill.recibido?'¿Cerrar seguimiento?':'¿Marcar venta abandonada?',
+      'Se conservarán los pagos y quedarán '+pesos(bill.total-bill.recibido)+' sin cobrar. El cierre no cancela operaciones bancarias.',[
+      {text:'Volver',style:'cancel'},
+      {text:'Confirmar cierre',onPress:async()=>{
+        const controller=new AbortController();
+        const timer=setTimeout(()=>controller.abort(),15000);
+        try {
+          const {error}=await client.rpc('cerrar_seguimiento',{negocio:shop.id,cuenta:bill.id,recibido:bill.recibido})
+            .abortSignal(controller.signal);
+          if(error)throw error;
+          setExpanded('');
+        }catch { Alert.alert('No se confirmó el cierre','Revisa el saldo y las solicitudes antes de volver a intentarlo.'); }
+        finally {clearTimeout(timer);reload();}
+      }},
+    ]);
+  }
   function resetList() {
     setPage(0);
     setExpanded('');
@@ -251,6 +279,7 @@ export default function SalesHistory({ shop, onBack, pending=false, navigation, 
   return (
     <SafeAreaView style={s.page}>
       <ScrollView
+        contentOffset={{x:0,y:memory.y??0}} onScroll={e=>{memory.y=e.nativeEvent.contentOffset.y;}} scrollEventThrottle={100}
         keyboardShouldPersistTaps='handled'
         contentContainerStyle={s.container}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} tintColor={colors.primary} />}
@@ -271,6 +300,11 @@ export default function SalesHistory({ shop, onBack, pending=false, navigation, 
             <Action title='Reintentar' onPress={reload} />
           </>
         )}
+        {report && pending && !error && loadedKey===queryKey && <View style={s.panel}>
+          <Text style={s.heading}>{report.abiertas+report.revision?report.abiertas+' abiertas · '+report.revision+' en revisión':'¡Estás al día!'}</Text>
+          <Text style={s.light}>Por cobrar en cuentas abiertas</Text>
+          <Text style={s.amount}>{pesos(report.por_cobrar)}</Text>
+        </View>}
         {report && !pending && (
           <>
             <View style={s.row}>
@@ -297,10 +331,6 @@ export default function SalesHistory({ shop, onBack, pending=false, navigation, 
               <Text style={s.amount} adjustsFontSizeToFit numberOfLines={1}>
                 {pesos(report.efectivo + report.codi)}
               </Text>
-              <View style={s.row}>
-                <Text style={s.light}>Efectivo {pesos(report.efectivo)}</Text>
-                <Text style={s.light}>CoDi {pesos(report.codi)}</Text>
-              </View>
               <Text style={s.light}>{report.pagos} pagos · {report.liquidadas} cuentas liquidadas</Text>
             </View>
             <Text style={s.body}>
@@ -335,7 +365,7 @@ export default function SalesHistory({ shop, onBack, pending=false, navigation, 
             </Pressable>
           </>
         )}
-        {pending && report && <Text style={s.heading}>Por cobrar ahora · {pesos(report.por_cobrar)}</Text>}
+
         {!pending && <>
         <Text accessibilityRole='header' style={s.heading}>Historial de ventas</Text>
         <View style={s.row}>
@@ -355,7 +385,7 @@ export default function SalesHistory({ shop, onBack, pending=false, navigation, 
         </>}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
           {Object.entries(filters).filter(([key]) =>
-            view !== 'abiertas' || !['liquidada', 'cancelada', 'expirada'].includes(key)
+            view==='cerradas' ? key==='todos' : view !== 'abiertas' || !['liquidada', 'cancelada', 'expirada'].includes(key)
           ).map(([key, label]) => (
             <Action
               key={key}
@@ -418,6 +448,7 @@ export default function SalesHistory({ shop, onBack, pending=false, navigation, 
                 daily={view === 'dia'}
                 expanded={expanded === bill.id}
                 toggle={() => setExpanded(expanded === bill.id ? '' : bill.id)}
+                shop={shop} close={()=>closeBill(bill)}
                 onIndividual={onIndividual}
                 resume={() => setResume(bill.id)}
               />
@@ -453,7 +484,7 @@ const s = StyleSheet.create({
   },
   chips: { gap: 8 },
   stack: { gap: 10 },
-  title: { fontSize: 26, color: colors.secondary, fontWeight: '700' },
+  title: { fontSize: 26, color: colors.text, fontWeight: '700' },
   heading: { fontSize: 17, color: colors.text, fontWeight: '700', flexShrink: 1 },
   body: { fontSize: 16, color: colors.text, lineHeight: 22 },
   reference: { fontSize: 14, color: colors.secondary, lineHeight: 20 },
@@ -470,7 +501,7 @@ const s = StyleSheet.create({
   selected: { backgroundColor: colors.primary },
   dim: { opacity: 0.5 },
   actionText: { fontSize: 16, fontWeight: '700', textAlign: 'center', color: colors.primary },
-  panel: { backgroundColor: colors.surface, borderRadius: 12, padding: 18, gap: 14 },
+  panel: { backgroundColor: colors.subtle, borderRadius: 12, padding: 18, gap: 14 },
   light: { color: colors.text, fontSize: 16, fontWeight: '600' },
   amount: { color: colors.text, fontSize: 40, fontWeight: '700' },
   bill: { borderBottomWidth: 1, borderColor: colors.divider, paddingVertical: 16, gap: 10 },
