@@ -1,3 +1,5 @@
+import {usePalette} from '../theme/usePalette';
+import {colors as day,darkColors as night,type Palette} from '../theme/colors';
 import {Preferences} from '../components/Experience';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
@@ -8,7 +10,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {Action, Field, Header, MenuRow, Notice} from '../components/Controls';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { validateProfile, type Profile } from '../services/profile';
-import { colors } from '../theme/colors';
+
 import { ConfirmedPayments, usePaymentAlerts } from '../services/paymentAlerts';
 import { PaymentConfirmation } from '../components/PaymentConfirmation';
 import QuickCharge from './QuickCharge';
@@ -16,12 +18,14 @@ import { shopScreen } from '../services/access';
 import { emailRedirectTo } from '../services/supabase';
 
 function Page({ title, children }: { title?: string; children: ReactNode }) {
+  const colors=usePalette();
+  const s=colors.dark?nightStyles:dayStyles;
   return (
     <SafeAreaView style={s.page}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
+      <StatusBar barStyle={colors.dark?"light-content":"dark-content"} backgroundColor={colors.background} />
       <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
-          <Text style={s.brand}>cobrafácil</Text>
+          <Text style={s.brand}>Cobrafácil</Text>
           {title && <Header title={title}/>}
           {children}
         </ScrollView>
@@ -31,6 +35,8 @@ function Page({ title, children }: { title?: string; children: ReactNode }) {
 }
 
 export function Login({client}: {client: SupabaseClient}) {
+  const colors=usePalette();
+  const s=colors.dark?nightStyles:dayStyles;
   const [practice, setPractice] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState('');
   const [signup, setSignup] = useState(false);
@@ -108,6 +114,8 @@ const columns = 'id,nombre,giro,clabe,es_demo';
 type AccountProps = {client: SupabaseClient; userId: string};
 
 function ActiveShop({client, userId, shop, onProfile}: AccountProps & {shop: Profile; onProfile: () => void}) {
+  const colors=usePalette();
+  const s=colors.dark?nightStyles:dayStyles;
   const {confirmed, receipt, dismiss} = usePaymentAlerts(client, userId, shop.id);
   return (
     <ConfirmedPayments.Provider value={confirmed}>
@@ -118,6 +126,8 @@ function ActiveShop({client, userId, shop, onProfile}: AccountProps & {shop: Pro
 }
 
 export function Account({client, userId}: AccountProps) {
+  const colors=usePalette();
+  const s=colors.dark?nightStyles:dayStyles;
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [current, setCurrent] = useState<Profile>();
   const [screen, setScreen] = useState<'loading' | 'failed' | 'choose' | 'edit' | 'charge'>('loading');
@@ -176,7 +186,7 @@ export function Account({client, userId}: AccountProps) {
       <Action title="Reintentar" disabled={busy} onPress={() => { setScreen('loading'); setAttempt(attempt + 1); }} />
     </>}
     {screen === 'choose' && profiles.slice().sort((a,b)=>Number(a.es_demo)-Number(b.es_demo)).map(profile =>
-      <MenuRow key={profile.id} title={profile.es_demo ? 'cobrafácil · Demo' : profile.nombre} badge={profile.es_demo?'Prueba':undefined} disabled={busy}
+      <MenuRow key={profile.id} title={profile.es_demo ? 'Cobrafácil · Demo' : profile.nombre} badge={profile.es_demo?'Prueba':undefined} disabled={busy}
         onPress={() => { setCurrent(profile); setScreen('charge'); }} />)}
     {screen === 'edit' && current && <Preferences/>}
     {screen === 'edit' && current?.es_demo && <>
@@ -207,6 +217,8 @@ type FormProps = {
 };
 
 function ProfileForm({logout, switchShop, client, userId, profile, busy, setBusy, onDone, onReload}: FormProps) {
+  const colors=usePalette();
+  const s=colors.dark?nightStyles:dayStyles;
   const [name, setName] = useState(profile?.nombre ?? '');
   const [sector, setSector] = useState(profile?.giro ?? '');
   const [clabe, setClabe] = useState(profile?.clabe ?? '');
@@ -266,7 +278,7 @@ function ProfileForm({logout, switchShop, client, userId, profile, busy, setBusy
     <Field label="Giro comercial" value={sector} onChangeText={setSector} editable={!busy} />
     <View style={s.bank}>
       <Text style={s.title}>Cuenta para recibir pagos</Text>
-      <Notice kind="pending" message={clabe ? 'Sin verificar' : 'Pendiente de configuración'}/>
+      <Notice kind="pending" message={clabe ? 'La CLABE necesita activación de Pey' : 'Falta agregar tu CLABE'}/>
       <Field label="CLABE (opcional)" keyboardType="number-pad" secret maxLength={18}
         value={clabe} onChangeText={setClabe} editable={!busy} autoComplete="off" />
       <Text style={s.notice}>Guardar la CLABE no activa CoDi. Confirma el alta de tu cuenta receptora con quien administra Pey.</Text>
@@ -281,7 +293,7 @@ function ProfileForm({logout, switchShop, client, userId, profile, busy, setBusy
   </>;
 }
 
-const s = StyleSheet.create({
+const makeStyles=(colors:Palette)=>StyleSheet.create({
   page: {flex:1,backgroundColor:colors.background},
   body: {width:'100%',maxWidth:500,alignSelf:'center',paddingHorizontal:20,paddingVertical:24,gap:16,flexGrow:1},
   brand: {fontSize:28,fontWeight:'800',letterSpacing:-0.8,color:colors.primary},
@@ -290,3 +302,6 @@ const s = StyleSheet.create({
   bank: {gap:16,borderTopWidth:1,borderColor:colors.divider,paddingTop:16},
   notice: {fontSize:16,color:colors.secondary},
 });
+
+const dayStyles=makeStyles(day);
+const nightStyles=makeStyles(night);

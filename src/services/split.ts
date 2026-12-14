@@ -46,3 +46,12 @@ export function percentageShares(total: number, points: number[]) {
   for (let i = 0; i < extra; i++) shares[order[i]]++;
   return shares.includes(0) ? [] : shares;
 }
+
+export function redistribute(values:string[],index:number,value:string) {
+  const points=basisPoints(value);
+  const others=values.length-1;
+  const rest=10000-points;
+  if(!points||rest<others)return values.map((old,i)=>i===index?value:old);
+  let remainder=rest%others;
+  return values.map((_,i)=>i===index?value:percent(Math.floor(rest/others)+(remainder-- > 0?1:0)));
+}

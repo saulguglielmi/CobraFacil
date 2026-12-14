@@ -1,3 +1,5 @@
+import {usePalette} from '../theme/usePalette';
+import {colors as day,darkColors as night,type Palette} from '../theme/colors';
 import {Progress,Success} from '../components/Experience';
 import {feedback,touch} from '../services/feedback';
 import {useCallback,useEffect,useRef,useState} from 'react';
@@ -7,7 +9,7 @@ import {randomUUID} from 'expo-crypto';
 import {Action,Header,Notice} from '../components/Controls';
 import SplitDraft,{money,type Allocation} from '../components/SplitDraft';
 import PaymentRequest from '../components/PaymentRequest';
-import {colors as c} from '../theme/colors';
+
 import {partBalance,balance,type Payment,type Charge} from '../services/balance';
 import {percent} from '../services/split';
 import {supabase} from '../services/supabase';
@@ -39,6 +41,8 @@ function fromRecord(data:RecordBill):PracticeBill {
 }
 
 export default function SplitBill({shop,initial,concept,resumeId,practiceBill,onPractice,onExit}:Props) {
+  const c=usePalette();
+  const s=c.dark?nightStyles:dayStyles;
   const practice=!shop;
   const flow=useIndividual(shop);
   const [bill,setBill]=useState(practiceBill);
@@ -183,7 +187,7 @@ export default function SplitBill({shop,initial,concept,resumeId,practiceBill,on
     </KeyboardAvoidingView>
   </SafeAreaView>;
 }
-const s=StyleSheet.create({
+const makeStyles=(c:Palette)=>StyleSheet.create({
   page:{flex:1,backgroundColor:c.background},
   body:{width:'100%',maxWidth:520,alignSelf:'center',padding:20,gap:12},
   text:{fontSize:16,color:c.text},
@@ -195,3 +199,6 @@ const s=StyleSheet.create({
   value:{fontSize:18,fontWeight:'600',color:c.text},
   paid:{padding:8,backgroundColor:c.successSoft,borderRadius:12,color:c.confirmed,fontSize:16,fontWeight:'600'},
 });
+
+const dayStyles=makeStyles(day);
+const nightStyles=makeStyles(night);

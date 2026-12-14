@@ -15,7 +15,7 @@ export async function handle(req: Request, env: Env, send = fetch) {
   const allowed = create ? ['comercio','intento','accion','centavos','concepto'] : ['comercio','intento','accion'];
   if ((!create && accion !== 'consultar') || typeof comercio !== 'string' || !uuid.test(comercio) ||
       typeof intento !== 'string' || !uuid.test(intento) || Object.keys(body).some(k=>!allowed.includes(k)) ||
-      (create && (!Number.isSafeInteger(centavos) || centavos<1 || centavos>99999999999 ||
+      (create && (!Number.isSafeInteger(centavos) || centavos<1 || centavos>9999900 ||
         typeof concepto !== 'string' || concepto.length>40))) return fail('datos',400);
 
   const base = env('SUPABASE_URL');

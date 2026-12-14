@@ -55,7 +55,7 @@ function fixture(mode='') {
   };
   return {run,calls,payloads,record};
 }
-for(const field of [{tipo:'enlace'},{tipo:'efectivo'},{parte:intento},{estado:'liquidada'},{centavos:0},{centavos:1.5},{metodo:'mixto'}]){
+for(const field of [{tipo:'enlace'},{tipo:'efectivo'},{parte:intento},{estado:'liquidada'},{centavos:9999901},{centavos:0},{centavos:1.5},{metodo:'mixto'}]){
   Deno.test('Rechaza '+JSON.stringify(field),async()=>{
     const f=fixture();
     if((await f.run({...draft,...field})).status!==400 || f.calls.length) throw Error();

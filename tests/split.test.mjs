@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { basisPoints, defaultPercentages, difference, equalShares, parseShare, percentageShares } from '../src/services/split.ts';
+import { redistribute, basisPoints, defaultPercentages, difference, equalShares, parseShare, percentageShares } from '../src/services/split.ts';
 
 test('Reparte centavos y conserva el total para 2 a 15 personas', () => {
   assert.deepEqual(equalShares(10000, 3), [3334, 3333, 3333]);
@@ -47,5 +47,16 @@ test('De 2 a 15, los centavos y los puntos base siempre cuadran',()=>{
       assert.equal(difference(total,parts),0);
       assert.ok(parts.every(x=>Number.isSafeInteger(x)&&x>0));
     }
+  }
+});
+
+test('ajuste equitativo al editar una sola persona y conservación de centésimas',()=>{
+  assert.deepEqual(redistribute(['50','50'],1,'75'),['25','75']);
+  assert.deepEqual(redistribute(['40','30','30'],0,'33,33'),['33,33','33.34','33.33']);
+  for(let count=2;count<=15;count++){
+    const result=redistribute(defaultPercentages(count),count-1,'51.01').map(basisPoints);
+    assert.equal(result.at(-1),5101);
+    assert.equal(difference(10000,result),0);
+    assert.ok(Math.max(...result.slice(0,-1))-Math.min(...result.slice(0,-1))<=1);
   }
 });

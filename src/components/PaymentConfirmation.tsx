@@ -1,12 +1,16 @@
+import {usePalette} from '../theme/usePalette';
+import {colors as day,darkColors as night,type Palette} from '../theme/colors';
 import {useState} from 'react';
 import {prefs} from '../services/feedback';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import { Modal, ScrollView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { displayAmount } from '../services/amount';
 import type { Receipt } from '../services/paymentInbox';
-import { colors } from '../theme/colors';
+
 
 export function PaymentConfirmation({ receipt, dismiss }: {receipt: Receipt; dismiss: () => void}) {
+  const colors=usePalette();
+  const s=colors.dark?nightStyles:dayStyles;
   const [expanded,show]=useState(false);
   const amount = displayAmount((receipt.importe_centavos / 100).toFixed(2), true);
   const when = new Date(receipt.registrado_en).toLocaleString('es-MX');
@@ -39,7 +43,7 @@ export function PaymentConfirmation({ receipt, dismiss }: {receipt: Receipt; dis
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles=(colors:Palette)=>StyleSheet.create({
   overlay: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: colors.secondary + 'CC'},
   card: {width: '100%', maxWidth: 420, padding: 22, backgroundColor: colors.background, borderRadius: 12, gap: 12},
   title: {textAlign: 'center', fontSize: 26, fontWeight: '800', color: colors.confirmed},
@@ -49,3 +53,6 @@ const s = StyleSheet.create({
   button: {borderRadius: 12, padding: 16, backgroundColor: colors.primary},
   action: {textAlign: 'center', fontSize: 18, fontWeight: '700', color: colors.background},
 });
+
+const dayStyles=makeStyles(day);
+const nightStyles=makeStyles(night);

@@ -45,7 +45,7 @@ export function useIndividual(shop?:Profile) {
     setCurrent(ticket.id);
   }
   async function start(centavos:number, concepto:string, parte?:string) {
-    if (lock.current || current || blocked || centavos<1 || !Number.isSafeInteger(centavos)) return;
+    if (lock.current || current || blocked || centavos<1 || centavos>9999900 || !Number.isSafeInteger(centavos)) return;
     lock.current=true;
     const id=parte ?? randomUUID();
     const start=Date.now();

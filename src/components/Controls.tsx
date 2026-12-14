@@ -1,10 +1,12 @@
+import {usePalette} from '../theme/usePalette';
+import {colors as day,darkColors as night,type Palette} from '../theme/colors';
 import {useEffect, useRef, useState} from 'react';
 import {
   AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, Text, TextInput, View,
   type TextInputProps,
 } from 'react-native';
 import Svg, {Path} from 'react-native-svg';
-import {colors as c, layout as l} from '../theme/colors';
+import {layout as l} from '../theme/colors';
 
 const paths = {
   Cobrar: 'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M8 9h3v3H8zm7 0h1m-1 4h1v2h-3m-5 1h2',
@@ -15,20 +17,24 @@ const paths = {
   erase: 'M9 5h12v14H9l-7-7zM12 10l4 4m0-4-4 4',
   people: 'M9 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8M2 20a7 6 0 0 1 14 0M16 5a4 4 0 0 1 0 7m2 3q4 1 4 5',
   shop: 'M4 11v10h16V11M3 10l2-7h14l2 7q-3 4-6 0-3 4-6 0-3 4-6 0M10 21v-6h4v6',
-  settings:'M3 7h5m4 0h9M3 17h10m4 0h4M8 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m5 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  settings:'M10 2h4l.6 2.5 2 .9 2.2-1.2 2.6 3.6-1.8 1.9.3 2.2 2.1 1.3-1.3 4.1-2.6-.1-1.6 1.5-.2 2.6-4.3.7-1.2-2.3-2.1-.6-2.1 1.4-3-3.2 1.5-2.1-.6-2.1L2 12V8l2.6-.6L6 5.7 8.4 6z M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0',
+  search:'M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0M15 15l6 6',
   plus: 'M12 5v14M5 12h14',
   info: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.5',
   ok: 'M4 12l5 5L20 6',
 };
 type SymbolName = keyof typeof paths;
-export function Icon({name, color=c.primary, size=22}: {name: SymbolName; color?: string; size?: number}) {
+export function Icon({name, color, size=22}: {name: SymbolName; color?: string; size?: number}) {
+  const c=usePalette();
   return <Svg accessible={false} width={size} height={size} viewBox="0 0 24 24">
-    <Path d={paths[name]} stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} fill="none"/>
+    <Path d={paths[name]} stroke={color??c.primary} strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} fill="none"/>
   </Svg>;
 }
 
 type ActionProps = {title: string; onPress: () => void; disabled?: boolean; secondary?: boolean; icon?: SymbolName};
 export function Action({title, onPress, disabled, secondary, icon}: ActionProps) {
+  const c=usePalette();
+  const s=c.dark?nightStyles:dayStyles;
   const color = disabled ? c.secondary : secondary ? c.primary : c.background;
   return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{disabled: !!disabled}}
     disabled={disabled} onPress={onPress} style={({pressed}) => [
@@ -40,6 +46,8 @@ export function Action({title, onPress, disabled, secondary, icon}: ActionProps)
 }
 
 export function MenuRow({title, onPress, disabled, badge}: ActionProps & {badge?: string}) {
+  const c=usePalette();
+  const s=c.dark?nightStyles:dayStyles;
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
     style={({pressed}) => [s.row, pressed && s.off]}>
     <Text style={s.rowTitle}>{title}</Text>
@@ -49,6 +57,8 @@ export function MenuRow({title, onPress, disabled, badge}: ActionProps & {badge?
 }
 
 export function Field({label, secret, ...props}: TextInputProps & {label:string; secret?:boolean}) {
+  const c=usePalette();
+  const s=c.dark?nightStyles:dayStyles;
   const [shown, show] = useState(false);
   const [focus, setFocus] = useState(false);
   return <View style={{gap:8}}>
@@ -65,6 +75,8 @@ export function Field({label, secret, ...props}: TextInputProps & {label:string;
 }
 
 export function Notice({message, kind='error'}:{message:string; kind?:'error'|'pending'|'confirmed'}) {
+  const c=usePalette();
+  const s=c.dark?nightStyles:dayStyles;
   const ref = useRef<Text>(null);
   useEffect(()=>{
     if (!message || kind !== 'error') return;
@@ -83,6 +95,8 @@ export function Notice({message, kind='error'}:{message:string; kind?:'error'|'p
 }
 
 export function Header({title, onBack}: {title:string; onBack?:()=>void}) {
+  const c=usePalette();
+  const s=c.dark?nightStyles:dayStyles;
   return <View style={s.header}>
     {onBack && <Pressable accessibilityRole="button" accessibilityLabel="Volver" onPress={onBack} style={s.back}>
       <Icon name="back"/>
@@ -91,9 +105,9 @@ export function Header({title, onBack}: {title:string; onBack?:()=>void}) {
   </View>;
 }
 
-const s=StyleSheet.create({
+const makeStyles=(c:Palette)=>StyleSheet.create({
   header:{flexDirection:'row',alignItems:'center',minHeight:l.target},
-  heading:{fontSize:26,fontWeight:'700',color:c.text,flex:1},
+  heading:{fontSize:26,letterSpacing:-0.6,fontWeight:'700',color:c.text,flex:1},
   back:{width:l.target,minHeight:l.target,justifyContent:'center'},
   action:{minHeight:l.target,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,paddingVertical:8,paddingHorizontal:8,borderRadius:l.radius},
   primary:{backgroundColor:c.primary,minHeight:l.action},
@@ -109,3 +123,6 @@ const s=StyleSheet.create({
   toggle:{minHeight:l.target,minWidth:l.target,justifyContent:'center',paddingLeft:8},
   notice:{padding:12,borderRadius:12,flexDirection:'row',alignItems:'flex-start',gap:8},
 });
+
+const dayStyles=makeStyles(day);
+const nightStyles=makeStyles(night);

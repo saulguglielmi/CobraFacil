@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {colors, layout} from '../src/theme/colors.ts';
+import {darkColors,colors, layout} from '../src/theme/colors.ts';
 import {displayAmount, enterKey, toCents} from '../src/services/amount.ts';
 
 function luminance(color) {
@@ -26,4 +26,12 @@ test('importe inicial, pesos enteros y separador durante la edición', () => {
   amount = [...'567'].reduce(enterKey,amount);
   assert.equal(toCents(amount),18056);
   assert.equal(label(enterKey(amount, 'Borrar')), '$180.5');
+});
+
+test('contraste de texto en modo oscuro',()=>{
+  for(const key of ['text','secondary','primary','confirmed','pending','error']){
+    for(const base of ['background','surface']){
+      assert.ok((luminance(darkColors[key])+0.05)/(luminance(darkColors[base])+0.05)>=4.5,key);
+    }
+  }
 });

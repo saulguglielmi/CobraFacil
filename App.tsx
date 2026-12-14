@@ -4,13 +4,14 @@ import { ActivityIndicator, AppState, Button, Text, View } from 'react-native';
 import { mode, supabase } from './src/services/supabase';
 import { Account, Login } from './src/screens/Account';
 import QuickCharge from './src/screens/QuickCharge';
-import { colors } from './src/theme/colors';
+import {usePalette} from './src/theme/usePalette';
 
 export default function App() {
   return <SafeAreaProvider><Session /></SafeAreaProvider>;
 }
 
 function Session() {
+  const colors=usePalette();
   const [userId, setUserId] = useState<string | null>();
   const [retry, setRetry] = useState(0);
   const [stalled, setStalled] = useState(false);

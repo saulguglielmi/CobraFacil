@@ -20,7 +20,7 @@ Deno.serve((request) => {
   }
   // Supabase también redirige aquí los enlaces vencidos. El acceso verifica el resultado.
   return new Response([
-    "cobrafácil · Confirmación de correo",
+    "Cobrafácil · Confirmación de correo",
     "",
     "Vuelve a la app e inicia sesión con tu correo y contraseña.",
     "",

@@ -1,9 +1,10 @@
-﻿import {useEffect,useRef,useState} from 'react';
+import {usePalette,setDark} from '../theme/usePalette';
+import {useEffect,useRef,useState} from 'react';
 import {AccessibilityInfo,Animated,AppState,Platform,Switch,Text,View} from 'react-native';
 import * as Brightness from 'expo-brightness';
 import * as Wake from 'expo-keep-awake';
 import {prefs,preview,settings,toggle} from '../services/feedback';
-import {colors as c} from '../theme/colors';
+
 import {Action,Icon,Notice} from './Controls';
 
 const labels={
@@ -13,6 +14,7 @@ const labels={
   alerts:'Avisos dentro de la app',show:'Mostrar importe en avisos',
 };
 export function Preferences({standalone=false}:{standalone?:boolean}){
+  const c=usePalette();
   const [open,show]=useState(standalone);
   const [values,set]=useState({...prefs});
   const [error,warn]=useState('');
@@ -20,6 +22,10 @@ export function Preferences({standalone=false}:{standalone?:boolean}){
   return <>
     {!standalone&&<Action secondary title={open?'Cerrar preferencias':'Preferencias de cobro'} onPress={()=>show(!open)}/>}
     {open&&<View style={{padding:16,borderRadius:16,gap:8,backgroundColor:c.surface}}>
+      <View style={{flexDirection:'row',alignItems:'center',minHeight:48}}>
+        <Text style={{flex:1,fontSize:17,fontWeight:'600',color:c.text}}>Modo oscuro</Text>
+        <Switch accessibilityLabel="Modo oscuro" value={c.dark} onValueChange={v=>void setDark(v).catch(()=>warn('No se guardó el tema.'))}/>
+      </View>
       {(Object.keys(labels) as (keyof typeof labels)[]).map(k=>
         (k==='amount'&&!values.voice)||(k==='show'&&!values.alerts)?null:
         <View key={k} style={{flexDirection:'row',gap:8,minHeight:48,alignItems:'center'}}>
@@ -46,6 +52,7 @@ export function useMotion(){
   return allowed;
 }
 export function Progress({value}:{value:number}){
+  const c=usePalette();
   const x=useRef(new Animated.Value(0)).current;
   const motion=useMotion();
   const percent=Math.round(Math.min(1,Math.max(0,value))*100);
@@ -61,6 +68,7 @@ export function Progress({value}:{value:number}){
 }
 
 export function Success(){
+  const c=usePalette();
   const x=useRef(new Animated.Value(1)).current;
   const motion=useMotion();
   useEffect(()=>{

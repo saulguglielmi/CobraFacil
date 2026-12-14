@@ -1,3 +1,6 @@
+import {supabase} from '../services/supabase';
+import {usePalette} from '../theme/usePalette';
+import {colors as day,darkColors as night,type Palette} from '../theme/colors';
 import {Pressable} from 'react-native';
 import {usePresentation,Success} from './Experience';
 import {touch} from '../services/feedback';
@@ -6,7 +9,7 @@ import {ActivityIndicator,Image,StyleSheet,Text,View} from 'react-native';
 import Svg,{Path} from 'react-native-svg';
 import qrcode from 'qrcode-generator';
 import {Action,Header,Notice} from './Controls';
-import {colors} from '../theme/colors';
+
 import {displayAmount} from '../services/amount';
 import {visibleQr,type Ticket} from '../services/individual';
 import type {useIndividual} from '../services/useIndividual';
@@ -32,10 +35,27 @@ function PracticeQr({value}:{value:string}) {
   </Svg>;
 }
 
-type Props={shop?:Profile; ticket:Ticket; flow:ReturnType<typeof useIndividual>; onNew:()=>void; onBack:()=>void; divided?:boolean};
-export default function PaymentRequest({shop,ticket,flow,onNew,onBack,divided}:Props) {
+type Props={onCanceled?:()=>void;shop?:Profile; ticket:Ticket; flow:ReturnType<typeof useIndividual>; onNew:()=>void; onBack:()=>void; divided?:boolean};
+export default function PaymentRequest({onCanceled,shop,ticket,flow,onNew,onBack,divided}:Props) {
+  const colors=usePalette();
+  const s=colors.dark?nightStyles:dayStyles;
   const [now,setNow]=useState(Date.now);
   const [broken,setBroken]=useState(false);
+  const [canceling,setCanceling]=useState(false);
+  const [working,setWorking]=useState(false);
+  const [failure,fail]=useState('');
+  async function cancel(){
+    if(!onCanceled||working)return;
+    if(!shop){onCanceled();return;}
+    setWorking(true);
+    try{
+      if(!supabase)throw Error();
+      const {data,error}=await supabase.rpc('cancelar_cobro',{negocio:shop.id,cuenta:null,recibido:0,solicitud:ticket.id});
+      if(error||data!=='cancelada')throw Error();
+      onCanceled();
+    }catch{fail('No se pudo confirmar la cancelación. Revisa Pendientes antes de cobrar otra vez.');}
+    finally{setWorking(false);setCanceling(false);}
+  }
   const real=!!shop;
   const paid=ticket.estado==='confirmada'||flow.paid;
   const generating=ticket.estado==='generando';
@@ -43,7 +63,7 @@ export default function PaymentRequest({shop,ticket,flow,onNew,onBack,divided}:P
   const pending=ticket.estado==='pendiente' && !expired && !paid;
   const [large,enlarge]=useState(false);
   const [slow,setSlow]=useState(false);
-  const display=pending && visibleQr(ticket,now) && !broken && !flow.offline;
+  const display=!canceling&&pending && visibleQr(ticket,now) && !broken && !flow.offline;
   useEffect(()=>{
     if(!pending) return;
     const timer=setInterval(()=>setNow(Date.now()),1000);
@@ -57,7 +77,7 @@ export default function PaymentRequest({shop,ticket,flow,onNew,onBack,divided}:P
   },[generating]);
   const seconds=Math.max(0,Math.ceil(((ticket.deadline??now)-now)/1000));
   const title=paid?(real?'¡Pago recibido!':'Pago simulado'):generating?'Generando QR…':expired?'QR vencido':
-    ticket.estado==='cancelada'?'Solicitud rechazada':ticket.estado==='en_revision'?'En revisión':
+    ticket.estado==='cancelada'?'Cobro cancelado':ticket.estado==='en_revision'?'En revisión':
     pending?'Cobro CoDi':'Resultado desconocido';
   return <>
     <Header title={title} onBack={generating?undefined:onBack}/>
@@ -92,19 +112,25 @@ export default function PaymentRequest({shop,ticket,flow,onNew,onBack,divided}:P
         {flow.offline ? <Notice message="Aún no pudimos confirmar el pago. Revisa tu conexión"/> :
           ticket.actividad ? <Notice kind="pending" message="Pey reportó actividad. Esperamos la confirmación verificada."/> :
           expired ? <Notice kind="pending" message="Este código ya no se muestra. Verifica el estado antes de repetir la venta."/> :
-          !display && <Notice kind="pending" message="No vuelvas a cobrar esta venta hasta revisar su estado."/>}
+          !display && !canceling && <Notice kind="pending" message="No vuelvas a cobrar esta venta hasta revisar su estado."/>}
         {!!flow.warning && <Notice message={flow.warning}/>}
         {real && ticket.estado!=='cancelada' && <Action title={flow.checking?'Consultando…':'Consultar estado'}
           disabled={flow.checking} secondary={display} onPress={flow.consult}/>}
         {!real && display && <Action title="Simular pago de prueba" onPress={flow.simulate}/>}
       </>}
     {paid && !!ticket.saldo && <Text style={s.center}>Faltan {displayAmount((ticket.saldo/100).toFixed(2),true)}</Text>}
+    {!!failure&&!paid&&<Notice message={failure}/>}
+    {onCanceled&&pending&&!ticket.actividad&&!flow.offline&&(canceling?<>
+      <Notice kind="pending" message={real?'Dejarás de ver este QR. Si alguien lo guardó, puede pagarlo hasta que venza. Revisa tu banco antes de recibir efectivo.':'El cobro pasará a Canceladas en Movimientos.'}/>
+      <Action disabled={working} title={working?'Cancelando…':'Confirmar cancelación'} onPress={cancel}/>
+      <Action disabled={working} secondary title="Seguir cobrando" onPress={()=>setCanceling(false)}/>
+    </>:<Action secondary title="Cancelar cobro" onPress={()=>setCanceling(true)}/>)}
     {divided && !generating && <Action title="Volver a la cuenta" secondary={!paid} onPress={onBack}/>}
-    {!generating && <Action title="Nuevo cobro" secondary={divided || !paid} onPress={onNew}/>}
+    {!generating && (!canceling||paid) && <Action title="Nuevo cobro" secondary={divided || !paid} onPress={onNew}/>}
   </>;
 }
 
-const s=StyleSheet.create({
+const makeStyles=(colors:Palette)=>StyleSheet.create({
   center:{color:colors.text,fontSize:16,textAlign:'center'},
   amount:{fontVariant:['tabular-nums'],color:colors.text,fontSize:44,textAlign:'center',fontWeight:'700'},
   reference:{fontSize:14,color:colors.secondary,textAlign:'center'},
@@ -113,3 +139,6 @@ const s=StyleSheet.create({
   square:{aspectRatio:1,width:'100%'},
   image:{width:'100%',height:'100%'},
 });
+
+const dayStyles=makeStyles(day);
+const nightStyles=makeStyles(night);

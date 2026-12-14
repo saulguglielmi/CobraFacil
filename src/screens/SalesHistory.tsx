@@ -1,3 +1,8 @@
+import {Receipt,Sections} from '../components/Receipt';
+import {Settings} from '../components/Settings';
+import {Icon} from '../components/Controls';
+import {usePalette} from '../theme/usePalette';
+import {colors as day,darkColors as night,type Palette} from '../theme/colors';
 import type {Ticket} from '../services/individual';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -15,7 +20,7 @@ import {
   View,
 } from 'react-native';
 import { supabase } from '../services/supabase';
-import { colors } from '../theme/colors';
+
 import type { Profile } from '../services/profile';
 import {
   type DayReport,
@@ -39,7 +44,7 @@ const filters = {
   cancelada: 'Cancelada',
   expirada: 'Expirada',
 };
-const views: Record<HistoryView, string> = { dia: 'Del día', cobradas:'Con pagos', cerradas:'Cerradas', abiertas: 'Pendientes', todas: 'Todas' };
+const views: Record<HistoryView, string> = { dia: 'Del día', cobradas:'Con pagos', cerradas:'Cerradas', canceladas:'Canceladas', abiertas: 'Pendientes', todas: 'Todas' };
 
 function Action({ title, onPress, selected, disabled }: {
   title: string;
@@ -47,6 +52,8 @@ function Action({ title, onPress, selected, disabled }: {
   selected?: boolean;
   disabled?: boolean;
 }) {
+  const colors=usePalette();
+  const s=colors.dark?nightStyles:dayStyles;
   return (
     <Pressable
       accessibilityRole='button'
@@ -69,6 +76,9 @@ function BillRow({ bill, daily, expanded, toggle, resume, onIndividual, close, s
   resume: () => void;
   onIndividual: (ticket:Ticket)=>void;
 }) {
+  const colors=usePalette();
+  const s=colors.dark?nightStyles:dayStyles;
+  const [technical,showTechnical]=useState(false);
   const methods = [
     ...new Set(bill.pagos.filter((p) => p.valido).map((p) => p.metodo === 'codi' ? 'CoDi' : 'Efectivo')),
   ];
@@ -87,7 +97,7 @@ function BillRow({ bill, daily, expanded, toggle, resume, onIndividual, close, s
         <Text style={s.reference}>{bill.actividad} · {expanded?'Ocultar detalle ↑':'Ver detalle ↓'}</Text>
         <Text style={[s.status, {color:bill.estado==='liquidada'?colors.confirmed:bill.estado==='en_revision'?colors.error:colors.pending}]}>
           {bill.estado==='liquidada'?'✓ ':bill.estado==='en_revision'?'! ':'◷ '}{states[bill.estado]}{methods.length ? ' · ' + methods.join(' + ') : ''}</Text>
-        {(expanded||bill.estado!=='liquidada') && <Text style={s.body}>Recibido {pesos(bill.recibido)} · {bill.cerrada?'Sin cobrar':'Pendiente'} {pesos(bill.pendiente)}</Text>}
+        {(!expanded&&!bill.cerrada&&bill.estado!=='liquidada'&&bill.estado!=='cancelada') && <Text style={s.body}>Recibido {pesos(bill.recibido)} · {bill.cerrada?'Sin cobrar':'Pendiente'} {pesos(bill.pendiente)}</Text>}
         {daily && bill.del_dia !== bill.recibido && (
           <Text style={s.body}>Recibido ese día {pesos(bill.del_dia)}</Text>
         )}
@@ -95,7 +105,20 @@ function BillRow({ bill, daily, expanded, toggle, resume, onIndividual, close, s
       </Pressable>
       {expanded && (
         <View style={s.stack}>
-          <Text style={s.body}>Apertura · {bill.apertura}</Text>
+          <Receipt total={bill.total} received={bill.recibido} closed={bill.cerrada||bill.estado==='cancelada'} review={bill.estado==='en_revision'}/>
+          <Text style={s.reference}>Se creó el {bill.apertura}</Text>
+          {bill.retomable && <Action title="Retomar cuenta" selected onPress={resume} />}
+          {!bill.retomable && !bill.cerrada && bill.solicitudes.filter(item=>item.recuperable!==false && ['pendiente','en_revision'].includes(item.estado)).map(item=>
+            <Action key={item.id} title="Ver cobro" onPress={()=>onIndividual({
+              id:item.id,concepto:bill.concepto,centavos:item.importe,estado:'incierta',
+              referencia:item.referencia,demo:shop.es_demo,
+            })}/>)}
+          {(bill.cancelable||bill.cerrable)&&<Action title={bill.recibido?'Cerrar saldo pendiente':'Cancelar cobro'} onPress={close}/>}
+          {bill.estado==='en_revision'&&<Text style={s.body}>Revisa tu banco antes de cobrar otra vez.</Text>}
+          <Pressable accessibilityRole="button" style={s.link} onPress={()=>showTechnical(!technical)}>
+            <Text style={s.actionText}>{technical?'Ocultar referencias':'Ver referencias y comprobantes'}</Text>
+          </Pressable>
+          {technical&&<>
           <Text selectable style={s.reference}>Cuenta · {bill.id}</Text>
           <Text style={s.heading}>Pagos de la cuenta</Text>
           {!bill.pagos.length && <Text style={s.body}>Sin pagos registrados.</Text>}
@@ -125,15 +148,7 @@ function BillRow({ bill, daily, expanded, toggle, resume, onIndividual, close, s
               {item.referencia && <Text selectable style={s.reference}>Pey · {item.referencia}</Text>}
             </View>
           ))}
-          {!bill.retomable && bill.solicitudes.filter(item=>item.recuperable!==false && ['pendiente','en_revision'].includes(item.estado)).map(item=>
-            <Action key={item.id} title="Consultar solicitud" onPress={()=>onIndividual({
-              id:item.id,concepto:bill.concepto,centavos:item.importe,estado:'incierta',
-              referencia:item.referencia,demo:shop.es_demo,
-            })}/>)}
-          {bill.cerrable && <Action title={bill.recibido?'Cerrar seguimiento':'Marcar abandonada'} onPress={close}/>}
-          {!bill.cerrada && bill.solicitudes.some(x=>['pendiente','en_revision'].includes(x.estado)) &&
-            <Text style={s.body}>El cierre requiere verificar las solicitudes activas o en revisión.</Text>}
-          {bill.retomable && <Action title='Retomar cuenta' selected onPress={resume} />}
+          </>}
         </View>
       )}
     </View>
@@ -142,6 +157,8 @@ function BillRow({ bill, daily, expanded, toggle, resume, onIndividual, close, s
 
 export type HistoryPosition={date?:string|null;view?:HistoryView;filter?:string;search?:string;term?:string;page?:number;expanded?:string;y?:number};
 export default function SalesHistory({ memory,shop, onBack, pending=false, navigation, onIndividual }: { memory:HistoryPosition; onIndividual:(ticket:Ticket)=>void; pending?:boolean; navigation?:ReactNode; shop: Profile; onBack: () => void }) {
+  const colors=usePalette();
+  const s=colors.dark?nightStyles:dayStyles;
   const [date, setDate] = useState<string | null>(memory.date??null);
   const [view, setView] = useState<HistoryView>(memory.view??(pending?'abiertas':'dia'));
   const [filter, setFilter] = useState(memory.filter??'todos');
@@ -161,16 +178,16 @@ export default function SalesHistory({ memory,shop, onBack, pending=false, navig
   const [resume, setResume] = useState('');
   const reload = () => setRefresh((n) => n + 1);
   function closeBill(bill:HistoryBill) {
-    if(!bill.cerrable || !supabase) return;
+    if(!(bill.cancelable||bill.cerrable) || !supabase) return;
     const client=supabase;
-    Alert.alert(bill.recibido?'¿Cerrar seguimiento?':'¿Marcar venta abandonada?',
-      'Se conservarán los pagos y quedarán '+pesos(bill.total-bill.recibido)+' sin cobrar. El cierre no cancela operaciones bancarias.',[
+    Alert.alert(bill.recibido?'¿Cerrar el saldo pendiente?':'¿Cancelar este cobro?',
+      'Se conservarán los pagos y quedarán '+pesos(bill.total-bill.recibido)+' sin cobrar. Si el cliente guardó el QR puede pagarlo hasta que venza. Revisa tu banco antes de recibir efectivo.',[
       {text:'Volver',style:'cancel'},
-      {text:'Confirmar cierre',onPress:async()=>{
+      {text:bill.recibido?'Cerrar saldo':'Cancelar cobro',style:'destructive',onPress:async()=>{
         const controller=new AbortController();
         const timer=setTimeout(()=>controller.abort(),15000);
         try {
-          const {error}=await client.rpc('cerrar_seguimiento',{negocio:shop.id,cuenta:bill.id,recibido:bill.recibido})
+          const {error}=await client.rpc(bill.cancelable?'cancelar_cobro':'cerrar_seguimiento',{negocio:shop.id,cuenta:bill.id,recibido:bill.recibido})
             .abortSignal(controller.signal);
           if(error)throw error;
           setExpanded('');
@@ -291,6 +308,7 @@ export default function SalesHistory({ memory,shop, onBack, pending=false, navig
             <Text style={s.reference} numberOfLines={1}>{shop.es_demo?'Pey · Separado de ventas':shop.nombre}</Text>
             <Text accessibilityRole="header" style={s.title}>{pending?'Pendientes':'Movimientos'}</Text>
           </View>
+          <Settings/>
           <Pressable accessibilityRole="button" accessibilityLabel="Volver a cobrar" style={s.link} onPress={onBack}>
             <Text style={s.actionText}>Cobrar</Text>
           </Pressable>
@@ -372,16 +390,48 @@ export default function SalesHistory({ memory,shop, onBack, pending=false, navig
           </>
         )}
 
+        {!pending&&<Sections items={['Del día','Con pagos','Cerradas','Canceladas']} selected={views[view]} change={item=>{
+          setView((Object.keys(views) as HistoryView[]).find(v=>views[v]===item)??'dia');
+          setFilter('todos');resetList();
+        }}/>}
+        {view==='cerradas'&&<Text style={s.reference}>Cuentas que cerraste con saldo sin cobrar y cobros vencidos.</Text>}
+        {view==='canceladas'&&<Text style={s.reference}>Cobros que cancelaste sin recibir dinero.</Text>}
         <View style={s.row}>
-          <Text style={s.heading}>{views[view]}{filter!=='todos'?' · '+filters[filter as keyof typeof filters]:''}</Text>
-          <Pressable accessibilityRole="button" style={s.link} accessibilityState={{expanded:filtersOpen}} onPress={()=>showFilters(!filtersOpen)}>
+          <Text style={s.heading}>{view==='dia'?'Ventas':views[view]}{filter!=='todos'?' · '+filters[filter as keyof typeof filters]:''}</Text>
+          <Pressable accessibilityRole="button" style={[s.link,{flexDirection:'row',alignItems:'center',gap:6}]} accessibilityState={{expanded:filtersOpen}} onPress={()=>showFilters(!filtersOpen)}>
+            <Icon name="search" size={19}/>
             <Text style={s.actionText}>{filtersOpen?'Listo':'Buscar y filtrar'}</Text>
           </Pressable>
         </View>
         {filtersOpen && <>
-        {!pending && <>
         <View style={s.row}>
-          {(Object.keys(views) as HistoryView[]).map((v) => (
+          <TextInput
+            style={s.input}
+            accessibilityLabel='Buscar concepto, monto o referencia'
+            placeholder='Concepto, monto o folio'
+            placeholderTextColor={colors.primary}
+            value={search}
+            maxLength={100}
+            returnKeyType='search'
+            onChangeText={setSearch}
+            onSubmitEditing={() => {
+              setTerm(search.trim());showFilters(false);
+              resetList();
+            }}
+          />
+          <Action
+            title='Buscar'
+            onPress={() => {
+              setTerm(search.trim());showFilters(false);
+              resetList();
+            }}
+          />
+        </View>
+
+        {!pending && <>
+        <Text style={s.reference}>Ver otras cuentas</Text>
+        <View style={s.row}>
+          {(['todas','abiertas'] as HistoryView[]).map((v) => (
             <Action
               key={v}
               title={views[v]}
@@ -395,9 +445,9 @@ export default function SalesHistory({ memory,shop, onBack, pending=false, navig
           ))}
         </View>
         </>}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+        {view!=='cerradas'&&view!=='canceladas'&&<><Text style={s.reference}>Estado del cobro</Text><View style={s.row}>
           {Object.entries(filters).filter(([key]) =>
-            view==='cerradas' ? key==='todos' : view !== 'abiertas' || !['liquidada', 'cancelada', 'expirada'].includes(key)
+            view !== 'abiertas' || !['liquidada', 'cancelada', 'expirada'].includes(key)
           ).map(([key, label]) => (
             <Action
               key={key}
@@ -409,31 +459,9 @@ export default function SalesHistory({ memory,shop, onBack, pending=false, navig
               }}
             />
           ))}
-        </ScrollView>
-        <View style={s.row}>
-          <TextInput
-            style={s.input}
-            accessibilityLabel='Buscar concepto o referencia'
-            placeholder='Concepto o referencia'
-            placeholderTextColor={colors.primary}
-            value={search}
-            maxLength={100}
-            returnKeyType='search'
-            onChangeText={setSearch}
-            onSubmitEditing={() => {
-              setTerm(search.trim());
-              resetList();
-            }}
-          />
-          <Action
-            title='Buscar'
-            onPress={() => {
-              setTerm(search.trim());
-              resetList();
-            }}
-          />
-        </View>
+        </View></>}
         </>}
+        {(filter!=='todos'||view==='abiertas'&&!pending||view==='todas')&&<Action title="Limpiar filtros" onPress={()=>{setFilter('todos');setTerm('');setSearch('');setView(pending?'abiertas':'dia');resetList();}}/>}
         {!!term && (
           <Action
             title={'Quitar búsqueda · ' + term}
@@ -485,7 +513,7 @@ export default function SalesHistory({ memory,shop, onBack, pending=false, navig
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles=(colors:Palette)=>StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
   container: { width: '100%', maxWidth: 540, alignSelf: 'center', padding: 20, paddingBottom: 24, gap: 8 },
   row: {
@@ -531,3 +559,6 @@ const s = StyleSheet.create({
     fontSize: 16,
   },
 });
+
+const dayStyles=makeStyles(day);
+const nightStyles=makeStyles(night);

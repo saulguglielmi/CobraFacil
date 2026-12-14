@@ -8,8 +8,10 @@ test('Captura en pesos y centavos', () => {
   assert.equal(toCents(''), 0);
   assert.equal(toCents(type('00012.3')), 1230);
   assert.equal(toCents(type('.01')), 1);
+  assert.equal(type('99999.99'),'99999.');
+  assert.equal(type('99998.99'),'99998.99');
   assert.equal(type('1..239'), '1.23');
-  assert.equal(type('1234567890'), '123456789');
+  assert.equal(type('1234567890'), '12345');
 });
 
 test('Corrección y formato', () => {
