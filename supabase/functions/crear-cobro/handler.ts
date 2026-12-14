@@ -42,7 +42,6 @@ export async function handle(req: Request, env: Env, send = fetch) {
     const [shop]=await shops.json();
     if(!shop) return fail('comercio',403);
     const demo=shop.es_demo;
-    if(create && demo && (split || centavos!==1)) return fail('limite_demo',400);
     const suffix=comercio.replaceAll('-','');
     const config=demo ? {clabe:'012180015826225713',apiKey:env('PEY_DEMO_'+suffix)}
       : JSON.parse(env('PEY_COMERCIOS')||'{}')[comercio];

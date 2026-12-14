@@ -1,7 +1,7 @@
 import {Progress,Success} from '../components/Experience';
 import {feedback,touch} from '../services/feedback';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {AppState,BackHandler,KeyboardAvoidingView,Platform,ScrollView,StyleSheet,Text,View} from 'react-native';
+import {Alert,AppState,BackHandler,KeyboardAvoidingView,Platform,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {randomUUID} from 'expo-crypto';
 import {Action,Header,Notice} from '../components/Controls';
@@ -20,7 +20,7 @@ export type PracticeBill={id:string;name:string;total:number;parts:Part[];receiv
 type Props={shop?:Profile;initial:string;concept:string;resumeId?:string;practiceBill?:PracticeBill;
   onPractice?:(bill:PracticeBill)=>void;onExit:(fresh:boolean)=>void};
 type StoredPart={id:string;posicion:number;etiqueta:string;importe_centavos:number;puntos_base?:number};
-type RecordBill={id:string;total_centavos:number;concepto:string;estado:string;modo_division?:string;
+type RecordBill={es_demo:boolean;id:string;total_centavos:number;concepto:string;estado:string;modo_division?:string;
   partes:StoredPart[];pagos:Payment[];solicitudes:Charge[]};
 
 function fromRecord(data:RecordBill):PracticeBill {
@@ -29,7 +29,7 @@ function fromRecord(data:RecordBill):PracticeBill {
     const req=info.pending;
     const label=p.etiqueta || 'Persona '+p.posicion;
     const ticket:Ticket|undefined=req && data.modo_division?{
-      id:req.id,centavos:req.importe_centavos,concepto:label,estado:'incierta',demo:false,parte:p.id,
+      id:req.id,centavos:req.importe_centavos,concepto:label,estado:'incierta',demo:data.es_demo,parte:p.id,
     }:undefined;
     return {id:p.id,label,amount:p.importe_centavos,points:p.puntos_base,paid:!info.remaining,ticket,
       locked:!data.modo_division || data.solicitudes.some(r=>r.parte_id===p.id && ['expirada','cancelada'].includes(r.estado))};
@@ -89,7 +89,7 @@ export default function SplitBill({shop,initial,concept,resumeId,practiceBill,on
       }))});
       return;
     }
-    if(!supabase||!shop||shop.es_demo)return;
+    if(!supabase||!shop)return;
     const signature=JSON.stringify(allocation);
     if(attempt.current.signature!==signature)attempt.current={signature,id:randomUUID()};
     saving.current=true;setBusy(true);setError('');
@@ -108,7 +108,14 @@ export default function SplitBill({shop,initial,concept,resumeId,practiceBill,on
   function collect(part:Part) {
     if(!bill||part.paid||part.locked||flow.active)return;
     if(part.ticket){flow.open(part.ticket);return;}
-    if(!practice){void flow.start(part.amount,part.label,part.id);return;}
+    if(!practice){
+      const start=()=>void flow.start(part.amount,part.label,part.id);
+      if(shop?.es_demo)Alert.alert('Cobrar '+money(part.amount)+' con CoDi',
+        'Dinero real. El pago va a la cuenta de Pey y no se devuelve.',
+        [{text:'Cancelar',style:'cancel'},{text:'Generar QR',onPress:start}]);
+      else start();
+      return;
+    }
     touch('qr');
     const ticket={...simulated(part.id,part.amount,part.label,Date.now()),parte:part.id};
     remember({...bill,parts:bill.parts.map(p=>p.id===part.id?{...p,ticket}:p)});
@@ -145,8 +152,8 @@ export default function SplitBill({shop,initial,concept,resumeId,practiceBill,on
           {!!error && <Notice message={error}/>}
           {!!flow.warning && <Notice message={flow.warning}/>}
           {flow.blocked && <Notice message="Este negocio todavía no puede recibir pagos con CoDi."/>}
-          {shop?.es_demo ? <Notice kind="pending" message="La demo de un centavo no admite división. Usa Practicar sin dinero."/> :
-          bill ? <>
+          {shop?.es_demo && <Text style={s.practice}>Destino Pey · Dinero real sin devolución</Text>}
+          {bill ? <>
             {bill.name!=='Cuenta dividida' && <Text style={s.text}>{bill.name}</Text>}
             {!remaining&&<Success/>}
             <Text style={s.text}>{money(bill.received)} de {money(bill.total)} cobrados</Text>

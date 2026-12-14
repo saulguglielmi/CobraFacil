@@ -61,7 +61,7 @@ for(const field of [{tipo:'enlace'},{tipo:'efectivo'},{parte:intento},{estado:'l
     if((await f.run({...draft,...field})).status!==400 || f.calls.length) throw Error();
   });
 }
-for(const scenario of ['anonymous','foreign','unsigned','changed','demo']){
+for(const scenario of ['anonymous','foreign','unsigned','changed']){
   Deno.test('Bloqueo '+scenario,async()=>{
     const f=fixture(scenario);
     if((await f.run()).status<400 || f.payloads.length) throw Error();
@@ -113,7 +113,12 @@ Deno.test('Parte fija usa reserva dedicada y recupera la misma solicitud',async(
   if(r.status!==200||again.status!==200||f.payloads.length!==1||f.payloads[0].amount!==15||
     !f.calls.some(p=>p.endsWith('/iniciar_parte_codi')))throw Error();
 });
-Deno.test('La demo bancaria no acepta una parte, ni de un centavo',async()=>{
-  const f=fixture('demo');
-  if((await f.run({...draft,accion:'parte',centavos:1})).status!==400||f.payloads.length)throw Error();
-});
+for(const accion of ['crear','parte']){
+  Deno.test('Pey admite pesos con destino aislado y sin duplicar '+accion,async()=>{
+    const f=fixture('demo');
+    const body={...draft,accion,centavos:125};
+    if((await f.run(body)).status!==200||(await f.run(body)).status!==200||
+      f.payloads.length!==1||f.payloads[0].amount!==1.25||
+      (f.payloads[0].metadata as {entorno:string}).entorno!=='demo')throw Error();
+  });
+}

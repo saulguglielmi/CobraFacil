@@ -15,6 +15,7 @@
         "npm:@react-native-community/netinfo@^11.4.1",
         "npm:@supabase/supabase-js@^2.120.0",
         "npm:@types/react@~19.1.10",
+        "npm:expo-asset@~12.0.14",
         "npm:expo-audio@~1.1.1",
         "npm:expo-brightness@~14.0.8",
         "npm:expo-crypto@~15.0.9",

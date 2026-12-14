@@ -1,6 +1,6 @@
 # cobrafácil
 
-[APK de prueba 0.2.0 · Instalación y verificación](docs/ANDROID.md)
+[APK de prueba 0.2.1 · Instalación y verificación](docs/ANDROID.md)
 
 [Rediseño 0.2.0, capturas y límites de la prueba](docs/rediseno/README.md)
 
@@ -16,7 +16,7 @@ En **Practicar sin dinero**, divide $20 entre dos personas, simula un pago y pul
 
 ## Fase 4 · División de cuentas
 
-El límite vigente es de 2 a 15 personas. Usa **Practicar sin dinero** en la demo de Pey. Teclea 20, entra en **Dividir cuenta**, elige **Porcentaje** y escribe 75 y 25. Pulsa **Crear cuenta dividida** y después **Cobrar** en la primera fila. Solo en práctica aparece **Simular pago de prueba**. Regresa a la cuenta y comprueba que falten $5.00. Inicia otro cobro y recupera la mesa desde **Pendientes**. La práctica se guarda en memoria mientras sigas en ese modo. La demo bancaria de un centavo permanece separada.
+El límite vigente es de 2 a 15 personas. Usa **Practicar sin dinero** en la demo de Pey. Teclea 20, entra en **Dividir cuenta**, elige **Porcentaje** y escribe 75 y 25. Pulsa **Crear cuenta dividida** y después **Cobrar** en la primera fila. Solo en práctica aparece **Simular pago de prueba**. Regresa a la cuenta y comprueba que falten $5.00. Inicia otro cobro y recupera la mesa desde **Pendientes**. La práctica se guarda en memoria mientras sigas en ese modo. La cuenta de Pey permanece separada.
 
 [Capturas y validaciones](docs/fase-4/README.md)
 
@@ -24,11 +24,11 @@ El límite vigente es de 2 a 15 personas. Usa **Practicar sin dinero** en la dem
 
 Abre la demo de Pey y elige **Practicar sin dinero**. Captura 180, agrega un concepto y pulsa **Cobrar con CoDi**. El QR solo contiene texto de prueba. Pulsa **Nuevo cobro**, abre **Pendientes**, recupera el mismo intento y pulsa **Simular pago de prueba**. Comprueba el importe y la referencia en **Movimientos**. La práctica se descarta al salir.
 
-El cliente comprueba el contrato antes de solicitar dinero. La operación conectada requiere la migración 009 y las dos funciones actualizadas. La demo conectada conserva la confirmación explícita de un centavo real. Consulta [validaciones y despliegue](docs/fase-3/README.md). Las fases anteriores describen versiones previas.
+El cliente comprueba el contrato antes de solicitar dinero. La operación conectada requiere la migración 009 y las dos funciones actualizadas. La demo conectada conserva la confirmación explícita del pago real. Consulta [validaciones y despliegue](docs/fase-3/README.md). Las fases anteriores describen versiones previas.
 
 ## Fase 2 · Revisión visual
 
-En Expo Go recarga el proyecto. En la demo de Pey elige **Practicar sin dinero** para probar el teclado. Introduce 180, agrega un concepto y abre **Dividir cuenta**. Al volver se conserva el borrador. **Cobrar con CoDi** en práctica abre una vista simulada. La nueva acción normal también se mantiene en simulación hasta completar la fase 3. En la demo de un centavo la confirmación explícita sí puede generar una solicitud real. Evita confirmarla durante la revisión visual.
+En Expo Go recarga el proyecto. En la demo de Pey elige **Practicar sin dinero** para probar el teclado. Introduce 180, agrega un concepto y abre **Dividir cuenta**. Al volver se conserva el borrador. **Cobrar con CoDi** en práctica abre una vista simulada. La nueva acción normal también se mantiene en simulación hasta completar la fase 3. En la cuenta de Pey la confirmación explícita sí puede generar una solicitud real. Evita confirmarla durante la revisión visual.
 
 Revisa [las comparativas de interfaz](docs/fase-2/README.md). Las instrucciones de los pasos originales corresponden a la versión anterior y algunas acciones ya cambiaron de lugar.
 
@@ -36,7 +36,7 @@ Revisa [las comparativas de interfaz](docs/fase-2/README.md). Las instrucciones 
 
 Con Node 22.14 y una copia limpia ejecuta `npm ci`. Copia .env.example a .env solo si no existe. Para la práctica local deja las variables vacías. Para entrar con correo configura la URL raíz HTTPS de Supabase y la clave publicable del mismo proyecto con prefijo sb_publishable_. Una configuración parcial muestra una advertencia. Reinicia Expo al cambiar variables. Nunca incluyas una clave secreta en variables públicas.
 
-En Auth configura una Site URL HTTPS propia y accesible desde el teléfono. Si necesitas una página distinta, permite su URL exacta en Redirect URLs y usa EXPO_PUBLIC_EMAIL_REDIRECT_URL con esa misma página, sin parámetros. Debe ser una página de confianza de tu equipo sin rastreadores ni registro de tokens. Si se deja vacía, se usa el destino configurado en Supabase. No uses el túnel temporal como retorno. Para confirmar, abre el correo más reciente y regresa a la app para iniciar sesión. Puedes solicitar otro correo desde el acceso.
+En Auth usa como Site URL la dirección HTTPS del proyecto seguida de /functions/v1/confirmar-correo. Despliega la función pública confirmar-correo antes de configurar esa URL. Si necesitas una página distinta, permite su URL exacta en Redirect URLs y usa EXPO_PUBLIC_EMAIL_REDIRECT_URL con esa misma página, sin parámetros. Debe ser una página de confianza de tu equipo sin rastreadores ni registro de tokens. Si se deja vacía, se usa el destino configurado en Supabase. No uses el túnel temporal como retorno. Para confirmar, abre el correo más reciente y regresa a la app para iniciar sesión. Puedes solicitar otro correo desde el acceso.
 
 Para la misma LAN usa `npm start`. Para pruebas externas autorizadas usa `npm run start:externo` y escanea el QR de Metro desde Expo Go compatible con SDK 54. El túnel de desarrollo depende de la PC encendida, internet y ngrok. Quien conozca la dirección podrá acceder al servidor de desarrollo. Compártela solo con participantes autorizados, ciérrala al terminar con Ctrl+C y nunca la uses como entrega pública. Un teléfono atascado antes de mostrar texto de la app requiere revisar la dirección, conectividad y versión de Expo Go. Si aparece «Recuperando sesión…» o «Cargando perfil…», espera el mensaje y reintenta con conexión.
 
@@ -116,7 +116,7 @@ Ejecuta `deno test tests/pey.test.ts` para probar el contrato sin enviar solicit
 
 Aplica la migración 004 antes de desplegar esta versión. Un administrador puede habilitar un solo comercio de demostración por propietario. El servidor identifica el perfil por `comercios.es_demo`, usa exclusivamente el secreto `PEY_DEMO_` seguido del UUID del comercio sin guiones y marca sus cuentas como demo. Este secreto contiene solo la API key vinculada al destino oficial. No se usa la clave del negocio real como alternativa.
 
-Elige **CobraFácil Demo** al iniciar sesión o desde **Mi negocio → Cambiar de negocio**. Cada solicitud de prueba está limitada a $0.01 MXN. [Pey indica que los pagos son reales y no se devuelven](https://docs.pey.mx/docs/tutorials/getting-started/create-an-api-key/). No uses la demo para ventas. Ejecuta `tests/demo.sql` en un entorno de pruebas para comprobar el límite y los permisos del perfil.
+Elige **CobraFácil Demo** al iniciar sesión o desde **Mi negocio → Cambiar de negocio**. Desde la migración 012, el importe se captura con el teclado y también se puede dividir. Usa montos pequeños. [Pey indica que los pagos son reales y no se devuelven](https://docs.pey.mx/docs/tutorials/getting-started/create-an-api-key/). No uses la demo para ventas. Usa `tests/demo.sql` solo con la versión 008 y `tests/importe-pey.sql` tras aplicar 012.
 
 ## Paso 5 · Confirmación de pagos
 
@@ -176,4 +176,4 @@ deno test --node-modules-dir=none tests/pey.test.ts tests/webhook.test.ts
 npx.cmd expo export --platform all --output-dir .verify/bundle
 ```
 
-En una base de prueba con las ocho migraciones, ejecuta los archivos SQL de `tests/` como administrador. Cada archivo crea sus propios registros dentro de una transacción y termina con `rollback`. Para comprobar el flujo en dispositivo, abre el historial de la demo, filtra CoDi, revisa el detalle del pago confirmado, cambia de fecha y vuelve a **Hoy**. Comprueba que el negocio real no incluya el centavo de la demo.
+En una base de prueba con las ocho migraciones, ejecuta los archivos SQL de `tests/` como administrador. Cada archivo crea sus propios registros dentro de una transacción y termina con `rollback`. Para comprobar el flujo en dispositivo, abre el historial de la demo, filtra CoDi, revisa el detalle del pago confirmado, cambia de fecha y vuelve a **Hoy**. Comprueba que el negocio real no incluya los importes enviados a Pey.

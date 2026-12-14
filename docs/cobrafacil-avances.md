@@ -141,3 +141,7 @@ Se ajustó la recuperación del comprobante, el aviso de configuración y la ent
 ## Fase 9 · APK 0.2.0
 
 [Instalación, firma, huella y limitaciones](ANDROID.md). Se verificaron la compilación y la firma. En práctica se ensayaron $600 entre tres con dos pagos, conservación del borrador y eventos simultáneos con servicios nativos simulados. Falta validación en dos teléfonos.
+
+## 0.2.1 · Acceso, importes y movimientos
+
+Se sustituyó localhost por confirmar-correo en Supabase Auth. Retorno verificado por HTTPS, pendiente alta con correo de un usuario. Migración 012 y crear-cobro publicados. El importe normal también está disponible para el destino de Pey, incluidas partes fijas. Los pagos permanecen separados del negocio. Sin transferencias. Movimientos agrupa fechas y corte y permite desplegar filtros.

@@ -56,7 +56,7 @@ export default function QuickCharge({onProfile,shop,exitPractice}: {onProfile?:(
   const [closed,setClosed]=useState<string[]>([]);
   const [step, setStep] = useState<'input'|'concept'|'split'|'preview'>('input');
   const demo = !!shop?.es_demo;
-  const [input, setInput] = useState(demo ? '0.01' : '');
+  const [input, setInput] = useState('');
   const [concept, setConcept] = useState('');
   const [options,setOptions]=useState(false);
   const [draft, setDraft] = useState('');
@@ -84,7 +84,7 @@ export default function QuickCharge({onProfile,shop,exitPractice}: {onProfile?:(
   function reset() {
     flow.close();
     setTab('Cobrar');
-    setInput(demo ? '0.01' : '');
+    setInput('');
     setConcept('');
     back();
   }
@@ -128,12 +128,12 @@ export default function QuickCharge({onProfile,shop,exitPractice}: {onProfile?:(
             resume={bill=>{setResume(bill);setStep('split');}}/>
         </> : step==='preview' ? <>
 
-          <Header title={demo?'Demo de Pey':'Vista de prueba'} onBack={demo?undefined:back}/>
+          <Header title={demo?'Demo de Pey':'Vista de prueba'} onBack={back}/>
           <Text style={s.meta}>{shop?.nombre || 'Práctica local'}</Text>
           <Text style={s.amount} numberOfLines={1} adjustsFontSizeToFit>{displayAmount(input,true)}</Text>
           {!!concept && <Text style={s.meta}>{concept}</Text>}
-          <Notice kind="pending" message="Prueba de $0.01 MXN. El dinero va a la cuenta de prueba de Pey y no se devuelve. No la uses para ventas."/>
-          <Action title="Confirmar y generar QR CoDi" onPress={()=>{back();void flow.start(1,concept);}}/>
+          <Notice kind="pending" message="Dinero real. El pago va a la cuenta de Pey y no se devuelve. Usa importes pequeños."/>
+          <Action title="Confirmar y generar QR CoDi" onPress={()=>{back();void flow.start(toCents(input),concept);}}/>
           <Action secondary title="Editar cobro" onPress={back}/>
         </> : <>
           <View style={s.header}>
@@ -141,7 +141,7 @@ export default function QuickCharge({onProfile,shop,exitPractice}: {onProfile?:(
             {shop ? <Pressable style={s.shop} accessibilityRole="button" onPress={onProfile}
               accessibilityLabel={'Mi negocio, '+shop.nombre}>
               <Icon name="shop" size={18}/>
-              <Text numberOfLines={1} style={s.name}>{demo?'Demo':shop.nombre}</Text>
+              <Text numberOfLines={1} style={s.name}>{demo?'Pey':shop.nombre}</Text>
             </Pressable> : exitPractice ?
               <Pressable accessibilityRole="button" onPress={exitPractice} style={s.clear}>
                 <Text style={{fontSize:16,color:c.primary}}>Salir de práctica</Text>
@@ -153,7 +153,7 @@ export default function QuickCharge({onProfile,shop,exitPractice}: {onProfile?:(
               ? 'Agrega la CLABE de tu negocio para configurar CoDi.'
               : 'CoDi aún no está habilitado. Revisa la CLABE y la activación con Pey. Puedes practicar sin dinero.'}/>
             {onProfile && <Action secondary title="Revisar configuración" onPress={onProfile}/>}
-          </> : demo ? <Notice kind="pending" message="Demo de Pey · Dinero real. Importe fijo de un centavo."/> :
+          </> : demo ? <Text style={s.mode}>Destino Pey · Dinero real sin devolución</Text> :
             !shop && <Pressable accessibilityRole="button" accessibilityLabel="Preferencias de cobro" style={{flexDirection:'row',alignItems:'center',alignSelf:'center',gap:8,minHeight:48}} onPress={()=>setOptions(true)}>
               <Text style={s.mode}>Simulación · Sin cobros reales</Text><Icon name="settings" size={20}/>
             </Pressable>}
@@ -164,7 +164,7 @@ export default function QuickCharge({onProfile,shop,exitPractice}: {onProfile?:(
             <Action secondary icon={concept?undefined:'plus'} title={concept || 'Agregar concepto'}
               onPress={()=>{setDraft(concept);setStep('concept');}}/>
           </View>
-          {!demo && <View style={[s.pad,compact&&{gap:2}]}>
+          <View style={[s.pad,compact&&{gap:2}]}>
             {keys.map(row=><View key={row[0]} style={s.keyRow}>
               {row.map(key=><Pressable key={key} accessibilityRole="button"
                 accessibilityLabel={key==='Borrar'?'Borrar último dígito':key==='.'?'Punto decimal':key}
@@ -176,17 +176,16 @@ export default function QuickCharge({onProfile,shop,exitPractice}: {onProfile?:(
             <Pressable accessibilityRole="button" disabled={!input} onPress={()=>setInput('')} style={s.clear}>
               <Text style={[s.meta,!!input && {color:c.primary}]}>Limpiar importe</Text>
             </Pressable>
-          </View>}
+          </View>
           <View style={s.actions}>
             <Action icon="Cobrar" title="Cobrar con CoDi" disabled={toCents(input)<=0 || needsSetup || offline}
               onPress={()=>demo?setStep('preview'):void flow.start(toCents(input),concept)}/>
-            {demo ? <Text style={s.meta}>La demo de un centavo no admite división.</Text> :
-              <Action secondary icon="people" title="Dividir cuenta" disabled={needsSetup||offline} onPress={()=>setStep('split')}/>}
+              <Action secondary icon="people" title="Dividir cuenta" disabled={needsSetup||offline} onPress={()=>setStep('split')}/>
             {shop && <Action secondary title="Practicar sin dinero" onPress={()=>setPractice(true)}/>}
           </View>
         </>}
 
-        {step==='input' && tab==='Cobrar' && (!!concept || (!demo && !!input)) &&
+        {step==='input' && tab==='Cobrar' && (!!concept || !!input) &&
           <Action secondary title="Descartar borrador" onPress={reset}/>}
 
       </ScrollView>

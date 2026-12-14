@@ -17,7 +17,7 @@ Si falla la conexión, presenta estas capturas como simulación grabada en naveg
 ## Cuándo usar cada cuenta
 
 - **Práctica** para el jurado. Sin credenciales ni transferencias.
-- **Demo de Pey** solo con autorización. El centavo es dinero real dirigido a la cuenta de prueba. No se usa para ventas ni para división.
+- **Demo de Pey** solo con autorización. El importe elegido se dirige a la cuenta de prueba y no se devuelve. Admite división. Para el jurado usa la simulación.
 - **Comercio** con registro propio. Crea tu cuenta, abre el correo de confirmación más reciente, vuelve a la app, inicia sesión y registra nombre, giro y CLABE. Si hace falta, usa **Reenviar confirmación**. La CLABE por sí sola no activa CoDi.
 
 Cuando Pey habilite el negocio, configura en Supabase la entrada de su UUID en **PEY_COMERCIOS** conservando las demás. Comprueba que la CLABE corresponda a la cuenta autorizada. Configura el webhook y su secreto **PEY_WEBHOOK_** seguido del UUID sin guiones según el [README](../README.md). Mantén las claves fuera del cliente. Antes de presentar un cobro como real, verifica con autorización que el webhook firmado confirme el importe correcto una sola vez y que el movimiento aparezca al volver a la app.

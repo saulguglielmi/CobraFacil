@@ -84,14 +84,14 @@ function BillRow({ bill, daily, expanded, toggle, resume, onIndividual, close, s
           <Text style={s.heading}>{bill.concepto}</Text>
           <Text style={s.heading}>{pesos(bill.total)}</Text>
         </View>
-        <Text style={s.body}>{bill.actividad} · #{bill.id.slice(0, 8)}</Text>
+        <Text style={s.reference}>{bill.actividad} · {expanded?'Ocultar detalle ↑':'Ver detalle ↓'}</Text>
         <Text style={[s.status, {color:bill.estado==='liquidada'?colors.confirmed:bill.estado==='en_revision'?colors.error:colors.pending}]}>
           {bill.estado==='liquidada'?'✓ ':bill.estado==='en_revision'?'! ':'◷ '}{states[bill.estado]}{methods.length ? ' · ' + methods.join(' + ') : ''}</Text>
-        <Text style={s.body}>Recibido {pesos(bill.recibido)} · {bill.cerrada?'Sin cobrar':'Pendiente'} {pesos(bill.pendiente)}</Text>
+        {(expanded||bill.estado!=='liquidada') && <Text style={s.body}>Recibido {pesos(bill.recibido)} · {bill.cerrada?'Sin cobrar':'Pendiente'} {pesos(bill.pendiente)}</Text>}
         {daily && bill.del_dia !== bill.recibido && (
           <Text style={s.body}>Recibido ese día {pesos(bill.del_dia)}</Text>
         )}
-        <Text style={s.actionText}>{expanded ? 'Ocultar detalles ↑' : 'Ver detalles ↓'}</Text>
+
       </Pressable>
       {expanded && (
         <View style={s.stack}>
@@ -153,6 +153,8 @@ export default function SalesHistory({ memory,shop, onBack, pending=false, navig
   const [report, setReport] = useState<DayReport>();
   const queryKey = JSON.stringify([shop.id, date, view, filter, term, page]);
   const [loadedKey, setLoadedKey] = useState('');
+  const [filtersOpen,showFilters]=useState(false);
+  const [cutOpen,showCut]=useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
@@ -285,15 +287,14 @@ export default function SalesHistory({ memory,shop, onBack, pending=false, navig
         refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} tintColor={colors.primary} />}
       >
         <View style={s.row}>
-          <Text style={s.heading}>{shop.nombre}</Text>
-          <Action title='Volver a cobrar' onPress={onBack} />
+          <View style={{flex:1}}>
+            <Text style={s.reference} numberOfLines={1}>{shop.es_demo?'Pey · Separado de ventas':shop.nombre}</Text>
+            <Text accessibilityRole="header" style={s.title}>{pending?'Pendientes':'Movimientos'}</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Volver a cobrar" style={s.link} onPress={onBack}>
+            <Text style={s.actionText}>Cobrar</Text>
+          </Pressable>
         </View>
-        <Text accessibilityRole='header' style={s.title}>{pending?'Pendientes':'Movimientos'}</Text>
-        {shop.es_demo && (
-          <Text style={s.status}>
-            Demo de Pey · Separada de tus ventas. Las simulaciones locales no se guardan.
-          </Text>
-        )}
         {!!error && (
           <>
             <Text accessibilityRole='alert' style={s.body}>{error}</Text>
@@ -307,6 +308,20 @@ export default function SalesHistory({ memory,shop, onBack, pending=false, navig
         </View>}
         {report && !pending && (
           <>
+            <View style={s.panel}>
+              <Text style={s.light}>
+                {report.fecha === report.hoy ? 'Recibido hoy' : 'Recibido el ' + shortDate(report.fecha)}{' '}
+                · MXN
+              </Text>
+              <Text style={s.amount} adjustsFontSizeToFit numberOfLines={1}>
+                {pesos(report.efectivo + report.codi)}
+              </Text>
+              <Text style={s.light}>{report.pagos} {report.pagos===1?'pago':'pagos'} · {report.liquidadas} {report.liquidadas===1?'cuenta liquidada':'cuentas liquidadas'}</Text>
+              <Pressable accessibilityRole="button" accessibilityState={{expanded:cutOpen}} onPress={()=>showCut(!cutOpen)} style={s.link}>
+                <Text style={s.actionText}>{cutOpen?'Ocultar corte ↑':'Fecha y corte del día ↓'}</Text>
+              </Pressable>
+            </View>
+            {cutOpen && <>
             <View style={s.row}>
               <Action
                 title='‹ Anterior'
@@ -322,16 +337,6 @@ export default function SalesHistory({ memory,shop, onBack, pending=false, navig
                   chooseDate(next === report.hoy ? null : next);
                 }}
               />
-            </View>
-            <View style={s.panel}>
-              <Text style={s.light}>
-                {report.fecha === report.hoy ? 'Recibido hoy' : 'Recibido el ' + shortDate(report.fecha)}{' '}
-                · MXN
-              </Text>
-              <Text style={s.amount} adjustsFontSizeToFit numberOfLines={1}>
-                {pesos(report.efectivo + report.codi)}
-              </Text>
-              <Text style={s.light}>{report.pagos} pagos · {report.liquidadas} cuentas liquidadas</Text>
             </View>
             <Text style={s.body}>
               Hora de Ciudad de México · {report.fecha === report.hoy ? 'Día en curso' : 'Día anterior'}
@@ -363,11 +368,18 @@ export default function SalesHistory({ memory,shop, onBack, pending=false, navig
               <Text style={s.body}>{report.abiertas} abiertas · {report.revision} en revisión</Text>
               <Text style={s.actionText}>Ver pendientes de todas las fechas →</Text>
             </Pressable>
+            </>}
           </>
         )}
 
+        <View style={s.row}>
+          <Text style={s.heading}>{views[view]}{filter!=='todos'?' · '+filters[filter as keyof typeof filters]:''}</Text>
+          <Pressable accessibilityRole="button" style={s.link} accessibilityState={{expanded:filtersOpen}} onPress={()=>showFilters(!filtersOpen)}>
+            <Text style={s.actionText}>{filtersOpen?'Listo':'Buscar y filtrar'}</Text>
+          </Pressable>
+        </View>
+        {filtersOpen && <>
         {!pending && <>
-        <Text accessibilityRole='header' style={s.heading}>Historial de ventas</Text>
         <View style={s.row}>
           {(Object.keys(views) as HistoryView[]).map((v) => (
             <Action
@@ -421,6 +433,7 @@ export default function SalesHistory({ memory,shop, onBack, pending=false, navig
             }}
           />
         </View>
+        </>}
         {!!term && (
           <Action
             title={'Quitar búsqueda · ' + term}
@@ -438,7 +451,7 @@ export default function SalesHistory({ memory,shop, onBack, pending=false, navig
           <>
             <Text style={s.body}>
               {report.cantidad
-                ? report.cantidad + ' cuentas · Los filtros solo cambian la lista.'
+                ? report.cantidad + (report.cantidad===1?' cuenta':' cuentas')
                 : 'No hay cuentas para esta consulta.'}
             </Text>
             {report.cuentas.map((bill) => (
@@ -474,7 +487,7 @@ export default function SalesHistory({ memory,shop, onBack, pending=false, navig
 
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
-  container: { width: '100%', maxWidth: 540, alignSelf: 'center', padding: 20, paddingBottom: 24, gap: 16 },
+  container: { width: '100%', maxWidth: 540, alignSelf: 'center', padding: 20, paddingBottom: 24, gap: 8 },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -482,6 +495,7 @@ const s = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
   },
+  link: { minHeight:48,minWidth:56,justifyContent:'center',paddingHorizontal:4 },
   chips: { gap: 8 },
   stack: { gap: 10 },
   title: { fontSize: 26, color: colors.text, fontWeight: '700' },
@@ -501,7 +515,7 @@ const s = StyleSheet.create({
   selected: { backgroundColor: colors.primary },
   dim: { opacity: 0.5 },
   actionText: { fontSize: 16, fontWeight: '700', textAlign: 'center', color: colors.primary },
-  panel: { backgroundColor: colors.subtle, borderRadius: 12, padding: 18, gap: 14 },
+  panel: { backgroundColor: colors.subtle, borderRadius: 12, padding: 16, gap: 6 },
   light: { color: colors.text, fontSize: 16, fontWeight: '600' },
   amount: { color: colors.text, fontSize: 40, fontWeight: '700' },
   bill: { borderBottomWidth: 1, borderColor: colors.divider, paddingVertical: 16, gap: 10 },

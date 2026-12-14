@@ -8,3 +8,7 @@ verify_jwt = false
 # Pey firma el cuerpo con Standard Webhooks.
 [functions.pey-webhook]
 verify_jwt = false
+
+# Destino público de Auth. No recibe credenciales ni modifica usuarios.
+[functions.confirmar-correo]
+verify_jwt = false
